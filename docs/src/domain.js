@@ -1,0 +1,197 @@
+/** Pure domain logic. Dates are local calendar days, never UTC date slices. */
+export const CATEGORIES = ['Personal', 'Learning', 'Work', 'Health', 'Home', 'Projects'];
+
+export function dayKey(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+export function parseDay(key) {
+  const [year, month, day] = key.split('-').map(Number);
+  return new Date(year, month - 1, day, 12);
+}
+
+export function addDays(key, count) {
+  const date = parseDay(key);
+  date.setDate(date.getDate() + count);
+  return dayKey(date);
+}
+
+export function validDay(key) {
+  return typeof key === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(key) &&
+    key >= '2000-01-01' && key <= '2100-12-31' && dayKey(parseDay(key)) === key;
+}
+
+export function uid() {
+  return globalThis.crypto?.randomUUID?.() ??
+    `hub-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+}
+
+export function scheduleOn(activity, date) {
+  for (let index = activity.schedules.length - 1; index >= 0; index--) {
+    if (activity.schedules[index].from <= date) return activity.schedules[index];
+  }
+  return undefined;
+}
+
+export function isDue(activity, date) {
+  if (activity.archives.some(range => date >= range.from && (range.until === null || date < range.until))) return false;
+  const schedule = scheduleOn(activity, date);
+  if (!schedule || date < schedule.startDate) return false;
+  if (schedule.frequency === 'once') return date === schedule.startDate;
+  if (schedule.frequency === 'daily') return true;
+  return parseDay(date).getDay() === parseDay(schedule.startDate).getDay();
+}
+
+export function completed(state, activityId, date) {
+  return state.completions.find(item => item.activityId === activityId && item.date === date);
+}
+
+/** Past unfinished one-off activities carry into Today, retaining their original occurrence date. */
+export function rowsForDate(state, date, carryOver = false, completionIndex = null) {
+  const lookup = completionIndex ?? new Map(state.completions.map(item => [`${item.activityId}/${item.date}`, item]));
+  const rows = [];
+  for (const activity of state.activities) {
+    const schedule = scheduleOn(activity, date);
+    const doneToday = lookup.get(`${activity.id}/${date}`);
+    if (isDue(activity, date) || doneToday) {
+      rows.push({ activity, date, schedule, done: Boolean(doneToday), overdue: false });
+    } else if (carryOver && !activity.archivedOn && schedule?.frequency === 'once' &&
+      schedule.startDate < date && isDue(activity, schedule.startDate) &&
+      !lookup.has(`${activity.id}/${schedule.startDate}`)) {
+      rows.push({ activity, date: schedule.startDate, schedule, done: false, overdue: true });
+    }
+  }
+  return rows;
+}
+
+export function saveActivity(state, fields, id, today = dayKey(), now = Date.now()) {
+  const existing = state.activities.find(activity => activity.id === id);
+  const schedule = { from: today, startDate: fields.startDate, frequency: fields.frequency, minutes: fields.minutes };
+  if (!existing) {
+    state.activities.push({ id: uid(), title: fields.title, details: fields.details,
+      category: fields.category, createdAt: now, archivedOn: null, archives: [], schedules: [schedule] });
+    return;
+  }
+  // Preserve old calendar expectations. Only schedule changes create a new revision.
+  const prior = scheduleOn(existing, today);
+  const changed = !prior || ['startDate', 'frequency', 'minutes'].some(key => prior[key] !== schedule[key]);
+  if (changed) {
+    existing.schedules = existing.schedules.filter(item => item.from < today);
+    existing.schedules.push(schedule);
+  }
+  Object.assign(existing, { title: fields.title, details: fields.details, category: fields.category });
+}
+
+export function toggleArchive(state, id, today = dayKey()) {
+  const activity = state.activities.find(item => item.id === id);
+  if (!activity) throw new Error('Activity no longer exists.');
+  if (activity.archivedOn) {
+    activity.archives.at(-1).until = today;
+    activity.archivedOn = null;
+    const schedule = scheduleOn(activity, today);
+    // A one-off whose original date was skipped while archived becomes due on restoration.
+    if (schedule?.frequency === 'once' && schedule.startDate < today &&
+      !completed(state, id, schedule.startDate) && !isDue(activity, schedule.startDate)) {
+      activity.schedules = activity.schedules.filter(item => item.from < today);
+      activity.schedules.push({ ...schedule, from: today, startDate: today });
+    }
+  } else {
+    activity.archives.push({ from: today, until: null });
+    activity.archivedOn = today;
+  }
+}
+
+export function toggleCompletion(state, activityId, date, now = Date.now()) {
+  const index = state.completions.findIndex(item => item.activityId === activityId && item.date === date);
+  if (index >= 0) { state.completions.splice(index, 1); return; }
+  const activity = state.activities.find(item => item.id === activityId);
+  if (!activity) throw new Error('Activity no longer exists.');
+  state.completions.push({ id: uid(), activityId, date, completedAt: now,
+    title: activity.title, category: activity.category });
+}
+
+export function createTimer(activity, occurrenceDate, minutes, now = Date.now()) {
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) throw new Error('Choose 1–1440 whole minutes.');
+  return { id: uid(), activityId: activity.id, occurrenceDate, title: activity.title,
+    category: activity.category, targetMs: minutes * 60000, createdAt: now,
+    intervals: [], runningSince: now, alerted: false };
+}
+
+export function elapsedMs(timer, now = Date.now()) {
+  const recorded = timer.intervals.reduce((total, interval) => total + interval.end - interval.start, 0);
+  const active = timer.runningSince === null ? 0 : Math.max(0, now - timer.runningSince);
+  return Math.min(timer.targetMs, Math.max(0, recorded + active));
+}
+
+export function pauseTimer(timer, now = Date.now()) {
+  if (timer.runningSince === null) return;
+  const recorded = timer.intervals.reduce((sum, interval) => sum + interval.end - interval.start, 0);
+  const end = Math.min(Math.max(timer.runningSince, now), timer.runningSince + timer.targetMs - recorded);
+  if (end > timer.runningSince) timer.intervals.push({ start: timer.runningSince, end });
+  timer.runningSince = null;
+}
+
+export function resumeTimer(timer, now = Date.now()) {
+  if (timer.runningSince === null && elapsedMs(timer, now) < timer.targetMs) {
+    const lastEnd = timer.intervals.at(-1)?.end ?? timer.createdAt;
+    if (now < lastEnd) throw new Error('The device clock moved backwards. Correct it before resuming.');
+    timer.runningSince = now;
+  }
+}
+
+/** Log only measured intervals, cap at the target, and split across local midnights (including DST). */
+export function finishTimer(state, now = Date.now()) {
+  const timer = state.timer;
+  if (!timer) return;
+  pauseTimer(timer, now);
+  const groups = new Map();
+  for (const interval of timer.intervals) {
+    let start = interval.start;
+    while (start < interval.end) {
+      const date = new Date(start);
+      const nextMidnight = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).getTime();
+      const end = Math.min(interval.end, nextMidnight);
+      const key = dayKey(date);
+      const group = groups.get(key) ?? { durationMs: 0, startedAt: start, endedAt: end };
+      group.durationMs += end - start;
+      group.endedAt = end;
+      groups.set(key, group);
+      start = end;
+    }
+  }
+  for (const [date, group] of groups) {
+    const id = `${timer.id}-${date}`;
+    if (!state.sessions.some(session => session.id === id)) {
+      state.sessions.push({ id, activityId: timer.activityId, occurrenceDate: timer.occurrenceDate,
+        title: timer.title, category: timer.category, date, ...group });
+    }
+  }
+  state.timer = null;
+}
+
+export function periodStats(state, period, selectedDate, today = dayKey()) {
+  const [year, month] = selectedDate.split('-').map(Number);
+  const start = period === 'year' ? `${year}-01-01` : `${year}-${String(month).padStart(2, '0')}-01`;
+  const last = dayKey(new Date(year, period === 'year' ? 12 : month, 0, 12));
+  const end = last < today ? last : today;
+  const buckets = Array.from({ length: period === 'year' ? 12 : new Date(year, month, 0).getDate() }, (_, index) =>
+    ({ label: period === 'year' ? new Date(year, index, 1).toLocaleString('en', { month: 'short' }) : String(index + 1),
+      due: 0, done: 0, minutes: 0 }));
+  let due = 0, done = 0;
+  const completionIndex = new Map(state.completions.map(item => [`${item.activityId}/${item.date}`, item]));
+  for (let date = start; date <= end; date = addDays(date, 1)) {
+    const rows = rowsForDate(state, date, false, completionIndex);
+    const completedCount = rows.filter(row => row.done).length;
+    const index = period === 'year' ? Number(date.slice(5, 7)) - 1 : Number(date.slice(8)) - 1;
+    buckets[index].due += rows.length;
+    buckets[index].done += completedCount;
+    due += rows.length;
+    done += completedCount;
+  }
+  const sessions = state.sessions.filter(session => session.date >= start && session.date <= end);
+  for (const session of sessions) {
+    const index = period === 'year' ? Number(session.date.slice(5, 7)) - 1 : Number(session.date.slice(8)) - 1;
+    buckets[index].minutes += session.durationMs / 60000;
+  }
+  return { start, end, due, done, minutes: sessions.reduce((sum, item) => sum + item.durationMs / 60000, 0), buckets };
+}

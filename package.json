@@ -1,0 +1,9 @@
+{
+  "name": "personal-hub",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A local-first, dependency-free personal dashboard for Safari and iOS.",
+  "scripts": { "test": "node --test tests/*.test.js" },
+  "engines": { "node": ">=20" }
+}

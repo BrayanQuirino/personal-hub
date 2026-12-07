@@ -1,0 +1,58 @@
+let audio = null;
+let wakeLock = null;
+
+export async function enableAudio() {
+  const Audio = window.AudioContext || window.webkitAudioContext;
+  if (!Audio) throw new Error('Sound is unavailable in this browser. Use a native timer.');
+  audio ??= new Audio();
+  await audio.resume();
+  if (audio.state !== 'running') throw new Error('Tap Enable sound again, or use a native timer.');
+  playChime();
+}
+
+export function audioReady() { return audio?.state === 'running'; }
+
+export function playChime() {
+  if (!audioReady() || document.hidden) return false;
+  [0, 0.22, 0.44].forEach((delay, index) => {
+    const oscillator = audio.createOscillator(), gain = audio.createGain();
+    const start = audio.currentTime + delay;
+    oscillator.frequency.value = [660, 880, 990][index];
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(0.15, start + 0.025);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
+    oscillator.connect(gain); gain.connect(audio.destination);
+    oscillator.start(start); oscillator.stop(start + 0.2);
+  });
+  return true;
+}
+
+export async function setKeepAwake(enabled, onRelease = () => {}) {
+  if (!enabled) { await wakeLock?.release(); wakeLock = null; return false; }
+  if (wakeLock && !wakeLock.released) return true;
+  if (!navigator.wakeLock?.request) throw new Error('Keep awake is unavailable. See iPhone setup for Auto-Lock settings.');
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+    wakeLock.addEventListener('release', () => { wakeLock = null; onRelease(); }, { once: true });
+    return true;
+  } catch {
+    throw new Error('Keep awake was not granted. On iOS 16 Home Screen apps, use the manual Auto-Lock setting.');
+  }
+}
+
+export function shortcutURL(name, input) {
+  return `shortcuts://run-shortcut?name=${encodeURIComponent(name)}&input=text&text=${encodeURIComponent(input)}`;
+}
+
+export function downloadText(text, filename) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const anchor = document.createElement('a');
+  anchor.href = url; anchor.download = filename;
+  document.body.append(anchor); anchor.click(); anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+export async function copyText(textarea) {
+  try { await navigator.clipboard.writeText(textarea.value); return true; }
+  catch { textarea.focus(); textarea.select(); return false; }
+}

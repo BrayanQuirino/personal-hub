@@ -1,0 +1,10 @@
+node_modules/
+.DS_Store
+.env
+.env.*
+coverage/
+playwright-report/
+test-results/
+backups/
+personal-hub-backup-*.json
+*.log

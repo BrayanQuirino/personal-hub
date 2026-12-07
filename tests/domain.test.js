@@ -1,0 +1,134 @@
+// Prepared for the user's local computer only. No CI or hosted execution.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { dayKey, addDays, validDay, saveActivity, isDue, rowsForDate, toggleCompletion,
+  toggleArchive, createTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats } from '../docs/src/domain.js';
+import { emptyState, validateState } from '../docs/src/schema.js';
+
+const stamp = (date, time = '12:00:00') => new Date(`${date}T${time}`).getTime();
+function fixture(frequency = 'daily', startDate = '2026-12-01') {
+  const state = emptyState();
+  saveActivity(state, { title: 'Read', details: '', category: 'Learning', frequency, startDate, minutes: 15 }, undefined, startDate, stamp(startDate));
+  return { state, activity: state.activities[0] };
+}
+
+test('calendar operations handle leap days and month/year boundaries in local time', () => {
+  assert.equal(addDays('2024-02-28', 1), '2024-02-29');
+  assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+  assert.equal(validDay('2026-02-29'), false);
+  assert.equal(validDay('2024-02-29'), true);
+  assert.equal(dayKey(new Date(2026, 11, 7, 0, 1)), '2026-12-07');
+});
+
+test('weekly scheduling respects the first date and weekday without generating extra occurrences', () => {
+  const { activity } = fixture('weekly');
+  assert.equal(isDue(activity, '2026-11-24'), false);
+  assert.equal(isDue(activity, '2026-12-01'), true);
+  assert.equal(isDue(activity, '2026-12-07'), false);
+  assert.equal(isDue(activity, '2026-12-08'), true);
+});
+
+test('an overdue one-off retains its original occurrence and completion removes carry-over', () => {
+  const { state, activity } = fixture('once');
+  const rows = rowsForDate(state, '2026-12-07', true);
+  assert.equal(rows.length, 1); assert.equal(rows[0].date, '2026-12-01');
+  assert.equal(rows[0].overdue, true);
+  toggleCompletion(state, activity.id, rows[0].date, stamp('2026-12-07'));
+  assert.equal(rowsForDate(state, '2026-12-07', true).length, 0);
+  assert.equal(periodStats(state, 'month', '2026-12-01', '2026-12-07').done, 1);
+});
+
+test('editing recurrence keeps historical expectations and overwrites only same-day revisions', () => {
+  const { state, activity } = fixture();
+  const fields = { title: 'Read', details: '', category: 'Learning', frequency: 'weekly', startDate: '2026-12-07', minutes: 20 };
+  saveActivity(state, fields, activity.id, '2026-12-07');
+  assert.equal(isDue(activity, '2026-12-06'), true);
+  assert.equal(isDue(activity, '2026-12-08'), false);
+  saveActivity(state, { ...fields, minutes: 25 }, activity.id, '2026-12-07');
+  assert.equal(activity.schedules.length, 2);
+  assert.equal(validateState(state).activities[0].schedules[1].minutes, 25);
+});
+
+test('changing only a title preserves an overdue one-off and schedule history', () => {
+  const { state, activity } = fixture('once');
+  saveActivity(state, { title: 'Read a chapter', details: '', category: 'Learning', frequency: 'once', startDate: '2026-12-01', minutes: 15 }, activity.id, '2026-12-07');
+  assert.equal(activity.schedules.length, 1);
+  assert.equal(rowsForDate(state, '2026-12-07', true)[0].activity.title, 'Read a chapter');
+});
+
+test('archive and restore preserve the gap in historical denominators', () => {
+  const { state, activity } = fixture();
+  toggleArchive(state, activity.id, '2026-12-03');
+  assert.equal(isDue(activity, '2026-12-02'), true);
+  assert.equal(isDue(activity, '2026-12-03'), false);
+  toggleArchive(state, activity.id, '2026-12-06');
+  assert.equal(isDue(activity, '2026-12-04'), false);
+  assert.equal(isDue(activity, '2026-12-06'), true);
+  assert.equal(periodStats(state, 'month', '2026-12-01', '2026-12-07').due, 4);
+  validateState(state);
+});
+
+test('a completion on the archive date remains in the history', () => {
+  const { state, activity } = fixture();
+  toggleCompletion(state, activity.id, '2026-12-03', stamp('2026-12-03'));
+  toggleArchive(state, activity.id, '2026-12-03');
+  const stats = periodStats(state, 'month', '2026-12-01', '2026-12-07');
+  assert.equal(stats.due, 3); assert.equal(stats.done, 1);
+});
+
+test('restoring a one-off skipped during archive schedules it for the restoration day', () => {
+  const { state, activity } = fixture('once', '2026-12-05');
+  toggleArchive(state, activity.id, '2026-12-05');
+  toggleArchive(state, activity.id, '2026-12-07');
+  assert.equal(isDue(activity, '2026-12-05'), false);
+  assert.equal(rowsForDate(state, '2026-12-07', true)[0].date, '2026-12-07');
+  validateState(state);
+});
+
+test('suspension and reload recover elapsed time and cap it at the target', () => {
+  const { activity } = fixture();
+  const start = stamp('2026-12-07');
+  const timer = createTimer(activity, '2026-12-07', 15, start);
+  const reloaded = JSON.parse(JSON.stringify(timer));
+  assert.equal(elapsedMs(reloaded, start + 5 * 60000), 5 * 60000);
+  assert.equal(elapsedMs(reloaded, start + 5 * 86400000), 15 * 60000);
+});
+
+test('pausing excludes the gap and finishing is idempotent', () => {
+  const { state, activity } = fixture();
+  const start = stamp('2026-12-07');
+  state.timer = createTimer(activity, '2026-12-07', 15, start);
+  pauseTimer(state.timer, start + 2 * 60000);
+  resumeTimer(state.timer, start + 12 * 60000);
+  finishTimer(state, start + 15 * 60000);
+  finishTimer(state, start + 16 * 60000);
+  assert.equal(state.sessions.length, 1);
+  assert.equal(state.sessions[0].durationMs, 5 * 60000);
+  validateState(state);
+});
+
+test('a capped session crossing midnight splits into the correct local days', () => {
+  const { state, activity } = fixture();
+  const start = stamp('2026-12-07', '23:55:00');
+  state.timer = createTimer(activity, '2026-12-07', 15, start);
+  finishTimer(state, start + 60 * 60000);
+  assert.deepEqual(state.sessions.map(item => [item.date, item.durationMs]), [
+    ['2026-12-07', 5 * 60000], ['2026-12-08', 10 * 60000]
+  ]);
+  assert.equal(periodStats(state, 'month', '2026-12-01', '2026-12-08').minutes, 15);
+  validateState(state);
+});
+
+test('clock rollback cannot create negative elapsed time or overlapping resumed intervals', () => {
+  const { activity } = fixture(); const start = stamp('2026-12-07');
+  const timer = createTimer(activity, '2026-12-07', 15, start);
+  assert.equal(elapsedMs(timer, start - 60000), 0);
+  pauseTimer(timer, start + 60000);
+  assert.throws(() => resumeTimer(timer, start), /clock moved backwards/);
+});
+
+test('future schedules do not count towards progress before their start date', () => {
+  const { state } = fixture('daily', '2026-12-20');
+  assert.equal(periodStats(state, 'month', '2026-12-01', '2026-12-07').due, 0);
+  assert.equal(rowsForDate(state, '2026-12-07', true).length, 0);
+});

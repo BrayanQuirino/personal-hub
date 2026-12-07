@@ -1,0 +1,116 @@
+import { CATEGORIES, validDay } from './domain.js';
+
+export const MAX_BACKUP_BYTES = 2500000;
+export function emptyState() {
+  return { app: 'personal-hub', version: 1, revision: 0, activities: [], completions: [], sessions: [], notes: [],
+    timer: null, settings: { idleMinutes: 3, keepAwake: false, sound: false,
+      timerShortcut: '', reminderShortcut: '', weather: null } };
+}
+
+function requireValue(condition, message) { if (!condition) throw new Error(`Invalid backup: ${message}`); }
+function object(value) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
+function text(value, max, empty = false) { return typeof value === 'string' && value.length <= max && (empty || value.trim().length > 0); }
+function number(value, min, max) { return Number.isFinite(value) && value >= min && value <= max; }
+function timestamp(value) { return Number.isInteger(value) && number(value, 946684800000, 4133980800000); }
+function id(value) { return typeof value === 'string' && /^[a-zA-Z0-9-]{1,160}$/.test(value); }
+function list(value, limit) { return Array.isArray(value) && value.length <= limit; }
+function unique(items, key) { return new Set(items.map(key)).size === items.length; }
+function category(value) { return CATEGORIES.includes(value); }
+
+/** Reconstruct known fields only. Never merge imported objects into live state. */
+export function validateState(input) {
+  requireValue(object(input) && input.app === 'personal-hub' && input.version === 1, 'unsupported format or version.');
+  requireValue(Number.isSafeInteger(input.revision) && input.revision >= 0, 'revision.');
+  requireValue(list(input.activities, 1000) && list(input.completions, 20000) &&
+    list(input.sessions, 20000) && list(input.notes, 1000), 'collection limits.');
+  const activities = input.activities.map(activity => {
+    requireValue(object(activity) && id(activity.id) && text(activity.title, 120) && text(activity.details, 4000, true) &&
+      category(activity.category) && timestamp(activity.createdAt) && (activity.archivedOn === null || validDay(activity.archivedOn)), 'activity.');
+    requireValue(list(activity.schedules, 1000) && activity.schedules.length > 0, 'schedule history.');
+    const schedules = activity.schedules.map(schedule => {
+      requireValue(object(schedule) && validDay(schedule.from) && validDay(schedule.startDate) &&
+        ['once', 'daily', 'weekly'].includes(schedule.frequency) && Number.isInteger(schedule.minutes) && number(schedule.minutes, 1, 1440), 'schedule.');
+      return { from: schedule.from, startDate: schedule.startDate, frequency: schedule.frequency, minutes: schedule.minutes };
+    });
+    requireValue(unique(schedules, schedule => schedule.from) && schedules.every((schedule, index) => !index || schedule.from > schedules[index - 1].from), 'schedule ordering.');
+    requireValue(list(activity.archives, 1000), 'archive history.');
+    const archives = activity.archives.map(range => {
+      requireValue(object(range) && validDay(range.from) && (range.until === null || (validDay(range.until) && range.until >= range.from)), 'archive interval.');
+      return { from: range.from, until: range.until };
+    });
+    requireValue(archives.every((range, index) => (!index || (archives[index - 1].until !== null && range.from >= archives[index - 1].until)) &&
+      (range.until !== null || index === archives.length - 1)), 'archive ordering.');
+    requireValue((archives.at(-1)?.until === null ? archives.at(-1).from : null) === activity.archivedOn, 'archive status.');
+    return { id: activity.id, title: activity.title.trim(), details: activity.details, category: activity.category,
+      createdAt: activity.createdAt, archivedOn: activity.archivedOn, archives, schedules };
+  });
+  requireValue(unique(activities, item => item.id), 'duplicate activities.');
+  const activityIds = new Set(activities.map(item => item.id));
+  function record(item) {
+    requireValue(object(item) && id(item.id) && activityIds.has(item.activityId) && text(item.title, 120) && category(item.category), 'history reference.');
+    return { id: item.id, activityId: item.activityId, title: item.title, category: item.category };
+  }
+  const completions = input.completions.map(item => {
+    const base = record(item);
+    requireValue(validDay(item.date) && timestamp(item.completedAt), 'completion.');
+    return { ...base, date: item.date, completedAt: item.completedAt };
+  });
+  requireValue(unique(completions, item => item.id) && unique(completions, item => `${item.activityId}/${item.date}`), 'duplicate completions.');
+  const sessions = input.sessions.map(item => {
+    const base = record(item);
+    requireValue(validDay(item.date) && validDay(item.occurrenceDate) && timestamp(item.startedAt) && timestamp(item.endedAt) &&
+      item.endedAt >= item.startedAt && number(item.durationMs, 1, 93600000) && item.durationMs <= item.endedAt - item.startedAt, 'time session.');
+    return { ...base, date: item.date, occurrenceDate: item.occurrenceDate,
+      startedAt: item.startedAt, endedAt: item.endedAt, durationMs: item.durationMs };
+  });
+  requireValue(unique(sessions, item => item.id), 'duplicate sessions.');
+  const notes = input.notes.map(note => {
+    requireValue(object(note) && id(note.id) && text(note.text, 10000) && timestamp(note.createdAt) && timestamp(note.updatedAt), 'note.');
+    return { id: note.id, text: note.text, createdAt: note.createdAt, updatedAt: note.updatedAt };
+  });
+  requireValue(unique(notes, item => item.id), 'duplicate notes.');
+  let timer = null;
+  if (input.timer !== null) {
+    const item = input.timer, base = record(item);
+    requireValue(validDay(item.occurrenceDate) && timestamp(item.createdAt) &&
+      (item.runningSince === null || timestamp(item.runningSince)) && Number.isInteger(item.targetMs) &&
+      number(item.targetMs, 60000, 86400000) && typeof item.alerted === 'boolean' && list(item.intervals, 5000), 'timer.');
+    const intervals = item.intervals.map(interval => {
+      requireValue(object(interval) && timestamp(interval.start) && timestamp(interval.end) && interval.end > interval.start, 'timer interval.');
+      return { start: interval.start, end: interval.end };
+    });
+    requireValue(intervals.every((interval, index) => interval.start >= item.createdAt && (!index || interval.start >= intervals[index - 1].end)), 'overlapping timer intervals.');
+    requireValue(intervals.reduce((sum, interval) => sum + interval.end - interval.start, 0) <= item.targetMs &&
+      (item.runningSince === null || item.runningSince >= (intervals.at(-1)?.end ?? item.createdAt)), 'timer duration.');
+    timer = { ...base, occurrenceDate: item.occurrenceDate, createdAt: item.createdAt,
+      runningSince: item.runningSince, targetMs: item.targetMs, alerted: item.alerted, intervals };
+  }
+  const settings = input.settings;
+  requireValue(object(settings) && Number.isInteger(settings.idleMinutes) && number(settings.idleMinutes, 0, 60) &&
+    typeof settings.keepAwake === 'boolean' && typeof settings.sound === 'boolean' &&
+    text(settings.timerShortcut, 100, true) && text(settings.reminderShortcut, 100, true), 'settings.');
+  let weather = null;
+  if (settings.weather !== null) {
+    const value = settings.weather;
+    requireValue(object(value) && text(value.label, 80) && number(value.latitude, -90, 90) && number(value.longitude, -180, 180), 'weather location.');
+    weather = { label: value.label, latitude: value.latitude, longitude: value.longitude };
+  }
+  return { app: 'personal-hub', version: 1, revision: input.revision, activities, completions, sessions, notes, timer,
+    settings: { idleMinutes: settings.idleMinutes, keepAwake: settings.keepAwake, sound: settings.sound,
+      timerShortcut: settings.timerShortcut.trim(), reminderShortcut: settings.reminderShortcut.trim(), weather } };
+}
+
+export function encodeBackup(state, now = new Date()) {
+  const raw = JSON.stringify({ format: 'personal-hub-backup', version: 1, exportedAt: now.toISOString(), data: validateState(state) });
+  if (new TextEncoder().encode(raw).byteLength > MAX_BACKUP_BYTES) throw new Error('Backup exceeds the 2.5 MB limit. No data was changed.');
+  return raw;
+}
+
+export function decodeBackup(raw) {
+  requireValue(typeof raw === 'string' && new TextEncoder().encode(raw).byteLength <= MAX_BACKUP_BYTES, 'file exceeds 2.5 MB.');
+  let wrapper;
+  try { wrapper = JSON.parse(raw); } catch { throw new Error('Invalid backup: malformed JSON.'); }
+  requireValue(object(wrapper) && wrapper.format === 'personal-hub-backup' && wrapper.version === 1 &&
+    typeof wrapper.exportedAt === 'string' && Number.isFinite(Date.parse(wrapper.exportedAt)), 'backup envelope.');
+  return validateState(wrapper.data);
+}

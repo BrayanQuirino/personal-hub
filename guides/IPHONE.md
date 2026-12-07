@@ -1,0 +1,59 @@
+# Configuración del iPhone 8
+
+Objetivo: iOS 16.7.16. Las instrucciones se deben comprobar en el dispositivo real; no se han ejecutado pruebas remotas.
+
+## Instalar después de autorizar la publicación
+
+Abre la dirección HTTPS publicada en Safari → Compartir → Agregar a pantalla de inicio → Agregar. Abre Hub desde su icono y deja terminar la descarga inicial. Después comprueba modo avión, cierre/reapertura y persistencia. Exporta JSON regularmente en Settings → Export JSON backup y guárdalo en Archivos.
+
+Safari y las instalaciones en pantalla de inicio pueden tener almacenes separados. Usa una sola instalación principal; si cambias de una a otra, exporta y restaura. No hay sincronización en la nube.
+
+## Temporizadores y sonido
+
+El temporizador web recupera el tiempo transcurrido al volver a la app y limita lo registrado al objetivo. Pulsa Save time para crear registros, y completa la actividad por separado. El tiempo pausado no cuenta; sesiones que cruzan medianoche se reparten por fecha local. Mantén fecha y hora automáticas.
+
+En Settings activa el sonido y pulsa Enable sound. Es un aviso con la app visible, no una alarma garantizada con el teléfono bloqueado. Para una alarma fiable al suspender la web, usa el temporizador nativo de Reloj.
+
+### Atajo Hub Timer
+
+1. En Atajos crea uno llamado **Hub Timer**.
+2. Lee **Entrada del atajo** como número (acción de obtener números de la entrada, si es necesaria).
+3. Usa **Iniciar temporizador**, duración igual a la entrada, unidad **minutos**.
+4. Ejecútalo una vez desde Atajos, proporcionando un número, y confirma permisos.
+5. En Hub → Settings → Timer shortcut name, guarda **Hub Timer**.
+6. Abre una actividad, elige minutos y toca **Start native timer**.
+
+Hub envía el número de minutos como texto mediante el esquema `shortcuts://run-shortcut?name=…&input=text&text=…`. Los nombres de acciones pueden variar con idioma/versión. La alarma nativa no pausa ni completa el timer web y no devuelve el tiempo a Hub.
+
+### Atajo Hub Reminder
+
+1. Crea **Hub Reminder**.
+2. Recibe **Entrada del atajo** como texto para el título.
+3. Añade **Solicitar entrada** de tipo fecha y hora.
+4. Añade **Agregar nuevo recordatorio**, título desde Entrada del atajo y alerta desde la fecha solicitada. Selecciona tu lista.
+5. Ejecútalo una vez para permisos y guarda su nombre en Settings → Reminder shortcut name.
+6. Desde una actividad toca **Create native reminder** y elige la fecha/hora en el atajo.
+
+Los recordatorios nativos no se sincronizan de vuelta con el estado de la actividad.
+
+## Siri y avisos proactivos
+
+Crea **Open Hub**: una acción URL con tu dirección HTTPS final, seguida de Abrir URLs. Di **“Hey Siri, Open Hub”** (o la invocación de Siri configurada). Puede abrir Safari; no se garantiza el mismo contenedor de almacenamiento de la app instalada. Hub no escucha el micrófono continuamente y no reemplaza el comando de activación de Siri.
+
+Para un aviso hablado a una hora concreta, crea en Atajos una automatización personal de **Hora del día** con **Leer texto**. Configura las opciones de confirmación que permita iOS 16 y verifica el resultado bloqueando la pantalla. También puedes usar alertas de Recordatorios. No hay un agente de ChatGPT enviando avisos automáticamente.
+
+## Pantalla encendida y modo ambiental
+
+La pantalla ambiental se activa con el botón de luna o tras los minutos de inactividad configurados. Muestra reloj, clima opcional y temporizador activo. Toca para regresar. No bloquea iOS ni sustituye la pantalla de bloqueo.
+
+Wake Lock está sujeto a soporte, modo de batería y permisos. En apps instaladas de iOS 16 puede no funcionar aunque la API exista. Si lo necesitas, configura manualmente **Ajustes → Pantalla y brillo → Bloqueo automático → Nunca**. El modo de bajo consumo o una política del dispositivo pueden restringirlo. Hub muestra el fallo en vez de simular que mantendrá la pantalla encendida.
+
+## Clima
+
+Inicialmente está apagado. En Settings indica una etiqueta y coordenadas o pulsa Use my approximate location. Ese botón solicita permiso de ubicación al sistema, pero no habilita la consulta por sí mismo. Marca Enable weather y guarda para enviar coordenadas aproximadas a Open-Meteo. No requiere cuenta ni clave; el servicio recibe la IP.
+
+La app consulta solo mientras está visible, conserva la última observación y muestra su fecha. Al apagar el clima se cancela la consulta pendiente y se elimina su caché. No hay garantía de datos nuevos sin conexión.
+
+## ChatGPT
+
+Assistant prepara un borrador local. Las notas se excluyen inicialmente. Revisa y edita, pulsa Copy text y después Open ChatGPT para pegarlo tú. La app no recibe la respuesta ni modifica tareas automáticamente.

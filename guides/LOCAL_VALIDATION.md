@@ -1,0 +1,88 @@
+# Validación exclusivamente local
+
+**No se ha ejecutado ninguna prueba en el entorno remoto de desarrollo ni en GitHub.** Tampoco se ha abierto la aplicación en un navegador remoto para probarla. Esta guía y los archivos `tests/*.test.js` están preparados para la computadora del usuario.
+
+## 1. Dominio y persistencia
+
+Desde la raíz del repositorio, con Node.js 20 o superior:
+
+```powershell
+npm test
+```
+
+La suite cubre cambios de calendario, recurrencia semanal, tareas únicas vencidas, revisiones de agenda sin alterar el pasado, archivos/restauraciones, temporizadores suspendidos, pausas, cruce de medianoche, límites de duración, rechazos de respaldos inválidos, errores de cuota y ventanas desactualizadas. Los datos de prueba son genéricos y no se cargan en la app.
+
+Repite en zonas horarias distintas si vas a viajar:
+
+```powershell
+$env:TZ = "America/Mexico_City"
+npm test
+$env:TZ = "America/New_York"
+npm test
+$env:TZ = "Asia/Tokyo"
+npm test
+Remove-Item Env:TZ
+```
+
+Estos comandos cambian la zona del proceso de Node, no la configuración del teléfono. La app usa el calendario local del dispositivo; viajar puede cambiar la fecha de "Today".
+
+## 2. Interfaz en la computadora
+
+```powershell
+py -m http.server 8080 --bind 127.0.0.1 --directory docs
+```
+
+Abre http://localhost:8080/ y verifica manualmente:
+
+- [ ] Pantalla vacía sin datos inventados; menús y textos en inglés. Prueba anchos de 320, 375 y 667 px, orientación horizontal y tamaño de texto aumentado.
+- [ ] Crear tareas únicas/diarias/semanales, detalles largos y tareas futuras. Consultarlas en All activities.
+- [ ] Editar nombre, fecha y frecuencia; completar/desmarcar; archivar/restaurar. Ver que los cambios de agenda no recalculen retroactivamente periodos anteriores.
+- [ ] Guardar, editar y borrar notas. Introducir `<img src=x onerror=alert(1)>`: debe verse como texto sin ejecutarse.
+- [ ] Iniciar un temporizador de un minuto, pausar, esperar, reanudar, recargar y guardar. La pausa no suma tiempo y guardar dos veces no duplica sesiones.
+- [ ] Dejar el temporizador más tiempo que su objetivo: solo se guarda como máximo el objetivo. Verificar cruce de medianoche con el reloj automático; no usar datos reales para experimentos de cambio de hora.
+- [ ] Insights muestra totales y datos equivalentes en las tablas. Un periodo sin datos no muestra resultados simulados.
+- [ ] Exportar y restaurar JSON. Comprobar notas y registros, temporizador pausado y permisos apagados. Cancelar la confirmación no cambia nada.
+- [ ] Importar JSON truncado, versión desconocida, valores anidados incorrectos y archivo mayor de 2,5 MB: se rechazan sin cambiar los datos actuales.
+- [ ] Abrir dos pestañas. Cambiar datos en una: la otra se actualiza y no descarta un formulario abierto. No depender de escrituras simultáneas: editar en una sola ventana.
+- [ ] Navegar con teclado, Escape para cerrar diálogos, retorno del foco, etiquetas de formularios, VoiceOver en el iPhone y lector de pantalla si está disponible en Windows.
+
+## 3. Offline y actualizaciones
+
+En localhost se permite Service Worker. Espera a la instalación; recarga una vez para confirmar control. En herramientas del navegador, Application → Service Workers/Cache Storage, confirma los archivos de Hub.
+
+- [ ] Cambia a Offline en Network y recarga. Deben cargar interfaz, iconos y módulos; crear/editar tareas sigue funcionando.
+- [ ] El clima no impide abrir la app sin conexión; muestra la última observación o un estado de indisponibilidad.
+- [ ] Exporta una copia. Modifica localmente un texto visible y cambia el sufijo `v1` del cache VERSION en `docs/sw.js` a `v2`.
+- [ ] Vuelve a Online. Usa Check for app updates; espera el banner. La pantalla actual permanece en su versión hasta aceptar.
+- [ ] Guarda o cierra formularios, pulsa Refresh safely. Comprueba el texto nuevo y que tareas, notas, sesiones y timer sobrevivan.
+- [ ] Vuelve a Offline y recarga. La nueva versión debe funcionar sin internet. Confirma que solo se limpió el caché de este scope, no datos de usuario ni otros proyectos.
+
+No subas los cambios de validación de ejemplo al repositorio sin revisarlos.
+
+## 4. iPhone 8 real
+
+HTTP desde una IP de Windows en la red Wi-Fi no equivale a HTTPS/localhost en el iPhone: no valida plenamente la instalación offline ni los permisos de la PWA. No des por verificado iOS por pasar pruebas en Chrome.
+
+Sin publicar Pages todavía, hay dos alternativas locales: probar la interfaz por una red privada de confianza (sin garantizar PWA), o configurar un servidor HTTPS en tu PC con un certificado confiado explícitamente por tu iPhone. El certificado, IP y confianza dependen de tu red y no están configurados por este proyecto. No expongas puertos a internet.
+
+Para una comprobación básica de interfaz por Wi-Fi, opcionalmente ejecuta:
+
+```powershell
+py -m http.server 8080 --bind 0.0.0.0 --directory docs
+ipconfig
+```
+
+Abre `http://IP-PRIVADA-DE-TU-PC:8080/` en Safari. Permite el firewall únicamente en redes privadas; detén el servidor al terminar. Este modo necesita temporalmente tu PC encendida y sirve solo para validar interfaz.
+
+Cuando se autorice HTTPS/Pages, sigue IPHONE.md y comprueba en el dispositivo real: instalación desde Safari, modo avión y relanzamiento, temporizador tras bloquear/desbloquear, audio tras un toque, Atajos, permiso de ubicación rechazado, revocación del clima, Wake Lock denegado y restauración desde Archivos. Registra los resultados antes de usarlo como recordatorio principal.
+
+## Registro de resultados
+
+| Comprobación | Estado inicial | Resultado local |
+| --- | --- | --- |
+| Suite Node | Pendiente | |
+| UI/teclado | Pendiente | |
+| Offline/actualización | Pendiente | |
+| iPhone 8/iOS 16.7.16 | Pendiente | |
+| Audio y Atajos nativos | Pendiente | |
+| Clima y permisos | Pendiente | |
