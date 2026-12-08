@@ -4,6 +4,7 @@ import { MAX_BACKUP_BYTES, decodeBackup, encodeBackup, parseBirthdayList, parseC
 import { createStore, STORAGE_KEY } from './storage.js';
 import { enableAudio, audioReady, playChime, setKeepAwake, shortcutURL, downloadText, copyText, getApproximateLocation } from './platform.js';
 import { clearAppleWeather, createWeatherClient, DEFAULT_WEATHER_LOCATION, readAppleWeather, saveAppleWeather, weatherDescription } from './weather.js';
+import { activityIcon, icon } from './activity-icons.js';
 
 const $ = id => document.getElementById(id);
 // Access storage lazily: even reading window.localStorage may throw in restricted browsers.
@@ -149,15 +150,19 @@ function render() {
       row.overdue && `Since ${formatDate(row.date)}`].filter(Boolean).join(' · ');
     const copy = element('span', undefined, 'activity-copy');
     copy.append(element('span', row.activity.title, 'activity-name'), meta);
-    const arrow = element('span', canStart ? '▷' : '›', 'activity-arrow'); arrow.setAttribute('aria-hidden', 'true');
-    detail.append(renderActivityTime(row), copy, arrow);
+    const arrow = element('span', undefined, 'activity-arrow');
+    arrow.append(icon(canStart ? 'play' : 'chevron'));
+    const illustration = renderActivityIllustration(row);
+    illustration.append(arrow);
+    detail.append(renderActivityTime(row), illustration, copy);
     card.append(detail);
     if (isToday) {
-      const toggle = button(row.done ? '✓' : '○', () => {
+      const toggle = button('', () => {
         if (activityDate !== dayKey()) { render(); return; }
         commit(next => toggleCompletion(next, row.activity.id, row.date), row.done ? 'Activity marked pending.' : 'Activity completed.');
         $(filter === 'pending' ? 'filter-pending' : 'filter-done').focus({ preventScroll: true });
       }, 'activity-complete');
+      toggle.append(icon(row.done ? 'check' : 'circle'));
       toggle.setAttribute('aria-label', `${row.done ? 'Mark pending' : 'Mark complete'}: ${row.activity.title}`);
       card.append(toggle);
     }
@@ -175,6 +180,14 @@ function renderActivityTime(row) {
   return element('span', row.schedule?.startTime ?? '—', 'activity-time');
 }
 
+function renderActivityIllustration(row) {
+  const illustration = element('span', undefined, 'activity-illustration');
+  const pictogram = element('span', undefined, 'activity-pictogram');
+  pictogram.append(activityIcon(row.activity));
+  illustration.append(pictogram);
+  return illustration;
+}
+
 function renderProtectedActivity(row) {
   const card = element('article', undefined, 'activity-card activity-protected');
   card.dataset.category = row.activity.category;
@@ -183,7 +196,7 @@ function renderProtectedActivity(row) {
   const end = timeAtEnd(row.schedule.startTime, row.schedule.minutes);
   copy.append(element('span', row.activity.title, 'activity-name'),
     element('span', `Until ${end} · ${row.activity.details || 'Reserved time'}`, 'activity-meta'));
-  detail.append(renderActivityTime(row), copy);
+  detail.append(renderActivityTime(row), renderActivityIllustration(row), copy);
   card.append(detail);
   return card;
 }
@@ -279,7 +292,9 @@ function renderActiveActivityCard(row, timer) {
   actions.append(pause, stop);
   const readout = element('div', undefined, 'activity-session-readout');
   readout.append(title, clock);
-  card.append(renderActivityTime(row), readout, actions);
+  const header = element('div', undefined, 'activity-session-heading');
+  header.append(renderActivityTime(row), renderActivityIllustration(row));
+  card.append(header, readout, actions);
   activeCard = { clock, pause };
   return card;
 }
