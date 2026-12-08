@@ -1,4 +1,4 @@
-import { CATEGORIES, dayKey, validDay, scheduleOn, rowsForDate, saveActivity, toggleCompletion, toggleArchive,
+import { CATEGORIES, MAX_REPEAT_DAYS, dayKey, validDay, scheduleOn, rowsForDate, saveActivity, toggleCompletion, toggleArchive,
   createTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats, uid } from './domain.js';
 import { MAX_BACKUP_BYTES, decodeBackup, encodeBackup } from './schema.js';
 import { createStore, STORAGE_KEY } from './storage.js';
@@ -18,6 +18,7 @@ const modal = $('modal'), modalBody = $('modal-content');
 let view = 'today', filter = 'pending', lastDay = dayKey(), lastInteraction = Date.now();
 const mobilePortrait = window.matchMedia('(max-width: 600px) and (orientation: portrait)');
 let activityPage = 0;
+let manageCategory = '';
 let fieldCount = 0, previousFocus = null, ambientFocus = null, weatherError = '';
 let period = 'month', periodDate = dayKey().slice(0, 7), wakeStatus = 'Not active';
 let workerRegistration = null, refreshRequested = false, processingTimer = false, failedTimerId = null;
@@ -75,6 +76,10 @@ function empty(parent, title, description, action) {
   if (action) box.append(action); parent.append(box);
 }
 function formatDate(date) { return new Date(`${date}T12:00:00`).toLocaleDateString('en', { month: 'short', day: 'numeric' }); }
+function scheduleSummary(schedule) {
+  const repeat = { once: 'Once', daily: 'Every day', weekly: 'Every week', interval: `Every ${schedule.intervalDays} days` };
+  return `${repeat[schedule.frequency]} · ${schedule.minutes} min per session`;
+}
 function clockTime(milliseconds) {
   const seconds = Math.max(0, Math.ceil(milliseconds / 1000));
   const hours = Math.floor(seconds / 3600), minutes = Math.floor(seconds / 60) % 60;
@@ -154,11 +159,26 @@ function activityEditor(id) {
   const title = field(form, 'Activity name', 'text', activity?.title ?? ''); title.required = true; title.maxLength = 120;
   const details = field(form, 'Details (optional)', 'textarea', activity?.details ?? ''); details.maxLength = 4000;
   const category = choice(form, 'Category', CATEGORIES.map(item => [item, item]), activity?.category ?? 'Personal');
-  const frequency = choice(form, 'Repeat', [['once', 'Once'], ['daily', 'Every day'], ['weekly', 'Every week']], existing?.frequency ?? 'once');
+  const frequency = choice(form, 'Repeat', [['once', 'Once'], ['daily', 'Every day'], ['weekly', 'Every week'], ['interval', 'Every N days']], existing?.frequency ?? 'once');
+  const interval = field(form, 'Days between sessions', 'number', existing?.intervalDays ?? 3);
+  interval.min = 2; interval.max = MAX_REPEAT_DAYS; interval.step = 1;
   const grid = element('div', undefined, 'form-grid'); form.append(grid);
   const date = field(grid, 'Start date', 'date', existing?.startDate ?? dayKey());
   date.required = true; date.min = existing?.startDate < dayKey() ? existing.startDate : dayKey(); date.max = '2100-12-31';
-  const minutes = field(grid, 'Focus minutes', 'number', existing?.minutes ?? 15); minutes.required = true; minutes.min = 1; minutes.max = 1440; minutes.step = 1;
+  const end = field(grid, 'End date (optional)', 'date', existing?.endDate ?? '');
+  end.max = date.max;
+  const minutes = field(form, 'Minutes per session', 'number', existing?.minutes ?? 15); minutes.required = true; minutes.min = 1; minutes.max = 1440; minutes.step = 1;
+  function syncScheduleFields() {
+    interval.disabled = frequency.value !== 'interval';
+    interval.required = !interval.disabled;
+    interval.parentElement.hidden = interval.disabled;
+    end.disabled = frequency.value === 'once';
+    end.parentElement.hidden = end.disabled;
+    end.min = date.value;
+  }
+  frequency.addEventListener('change', syncScheduleFields);
+  date.addEventListener('input', syncScheduleFields);
+  syncScheduleFields();
   if (activity) form.append(element('p', 'Schedule edits take effect today. Past completion and time records are kept.', 'hint'));
   const error = formError(form), save = element('button', 'Save activity', 'primary wide'); save.type = 'submit';
   form.append(save); modalBody.append(form);
@@ -169,7 +189,8 @@ function activityEditor(id) {
     const result = commit(next => {
       if (id && JSON.stringify(next.activities.find(item => item.id === id)) !== original) throw new Error('This activity changed in another window. Copy your edits, then reopen it.');
       saveActivity(next, { title: title.value.trim(), details: details.value.trim(),
-        category: category.value, frequency: frequency.value, startDate: date.value, minutes: Number(minutes.value) }, id);
+        category: category.value, frequency: frequency.value, startDate: date.value, minutes: Number(minutes.value),
+        intervalDays: interval.disabled ? undefined : Number(interval.value), endDate: end.disabled ? undefined : end.value }, id);
     });
     if (result) closeDialog(); else error.textContent = $('notice').textContent;
   });
@@ -180,7 +201,9 @@ function activityDetails(id, date) {
   const activity = store.state.activities.find(item => item.id === id); if (!activity) return;
   const schedule = scheduleOn(activity, date) ?? activity.schedules.at(-1);
   openDialog(activity.title);
-  modalBody.append(element('p', `${activity.category} · ${formatDate(date)}`, 'eyebrow'), element('p', activity.details || 'No details added.', 'dialog-details'));
+  modalBody.append(element('p', `${activity.category} · ${formatDate(date)}`, 'eyebrow'),
+    element('p', scheduleSummary(schedule), 'hint'));
+  if (activity.details) modalBody.append(element('p', activity.details, 'dialog-details'));
   const minutes = field(modalBody, 'Focus minutes', 'number', schedule.minutes); minutes.min = 1; minutes.max = 1440; minutes.step = 1; minutes.required = true;
   const error = formError(modalBody), actions = element('div', undefined, 'stack');
   actions.append(button(store.state.timer ? 'A timer is already active' : 'Start focus timer', async () => {
@@ -218,10 +241,17 @@ function manageActivities() {
   openDialog('All activities');
   if (!store.state.activities.length) { empty(modalBody, 'No activities yet.', 'Your scheduled and archived activities will appear here.', button('New activity', () => activityEditor(), 'primary')); return; }
   modalBody.append(button('+ New activity', () => activityEditor(), 'primary'));
-  for (const activity of [...store.state.activities].reverse()) {
+  const filter = choice(modalBody, 'Category', [['', 'All categories'], ...CATEGORIES.map(category => [category, category])], manageCategory);
+  const activities = [...store.state.activities].reverse();
+  const list = element('div');
+  modalBody.append(list);
+  for (const activity of activities) {
     const schedule = scheduleOn(activity, dayKey()) ?? activity.schedules.at(-1);
     const item = element('div', undefined, 'manage-item');
-    item.append(element('p', activity.title), element('p', `${activity.archivedOn ? 'Archived' : schedule.frequency === 'once' ? 'Once' : schedule.frequency === 'daily' ? 'Daily' : 'Weekly'} · ${formatDate(schedule.startDate)}`, 'hint'));
+    item.dataset.category = activity.category;
+    const dates = schedule.endDate ? `${formatDate(schedule.startDate)} to ${formatDate(schedule.endDate)}` : `Starts ${formatDate(schedule.startDate)}`;
+    item.append(element('p', activity.title), element('p', `${activity.category} · ${scheduleSummary(schedule)}`, 'hint'),
+      element('p', `${activity.archivedOn ? 'Archived · ' : ''}${dates}`, 'hint'));
     const controls = element('div', undefined, 'button-row');
     controls.append(button('Edit', () => activityEditor(activity.id), 'text-button'), button(activity.archivedOn ? 'Restore' : 'Archive', () => {
       if (store.state.timer?.activityId === activity.id) { notice('Save or discard this activity’s timer before archiving.', true); return; }
@@ -230,8 +260,19 @@ function manageActivities() {
         toggleArchive(next, activity.id);
       }, activity.archivedOn ? 'Activity restored.' : 'Activity archived.')) manageActivities();
     }, 'text-button'));
-    item.append(controls); modalBody.append(item);
+    item.append(controls); list.append(item);
   }
+  const noMatch = element('p', 'No activities in this category.', 'muted list-empty');
+  list.append(noMatch);
+  function applyCategory() {
+    manageCategory = filter.value;
+    for (const item of list.querySelectorAll('.manage-item')) {
+      item.hidden = Boolean(manageCategory) && item.dataset.category !== manageCategory;
+    }
+    noMatch.hidden = Boolean(list.querySelector('.manage-item:not([hidden])'));
+  }
+  filter.addEventListener('change', applyCategory);
+  applyCategory();
 }
 
 function renderTimer() {

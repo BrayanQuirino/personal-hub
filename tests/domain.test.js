@@ -28,6 +28,21 @@ test('weekly scheduling respects the first date and weekday without generating e
   assert.equal(isDue(activity, '2026-12-08'), true);
 });
 
+test('an interval follows calendar days across a DST boundary and includes its end date', () => {
+  const state = emptyState();
+  const start = '2026-03-06';
+  saveActivity(state, { title: 'Routine', details: '', category: 'Home', frequency: 'interval',
+    intervalDays: 3, startDate: start, endDate: '2026-03-12', minutes: 10 }, undefined, start, stamp(start));
+  const [activity] = state.activities;
+  assert.equal(isDue(activity, '2026-03-03'), false);
+  assert.equal(isDue(activity, '2026-03-06'), true);
+  assert.equal(isDue(activity, '2026-03-08'), false);
+  assert.equal(isDue(activity, '2026-03-09'), true);
+  assert.equal(isDue(activity, '2026-03-12'), true);
+  assert.equal(isDue(activity, '2026-03-15'), false);
+  assert.equal(periodStats(state, 'month', '2026-03-01', '2026-03-15').due, 3);
+});
+
 test('an overdue one-off retains its original occurrence and completion removes carry-over', () => {
   const { state, activity } = fixture('once');
   const rows = rowsForDate(state, '2026-12-07', true);

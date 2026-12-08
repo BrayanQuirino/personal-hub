@@ -1,4 +1,4 @@
-import { CATEGORIES, validDay } from './domain.js';
+import { CATEGORIES, MAX_REPEAT_DAYS, validDay } from './domain.js';
 
 export const MAX_BACKUP_BYTES = 2500000;
 export function emptyState() {
@@ -45,8 +45,17 @@ export function validateState(input) {
     requireValue(list(activity.schedules, 1000) && activity.schedules.length > 0, 'schedule history.');
     const schedules = activity.schedules.map(schedule => {
       requireValue(object(schedule) && validDay(schedule.from) && validDay(schedule.startDate) &&
-        ['once', 'daily', 'weekly'].includes(schedule.frequency) && Number.isInteger(schedule.minutes) && number(schedule.minutes, 1, 1440), 'schedule.');
-      return { from: schedule.from, startDate: schedule.startDate, frequency: schedule.frequency, minutes: schedule.minutes };
+        ['once', 'daily', 'weekly', 'interval'].includes(schedule.frequency) && Number.isInteger(schedule.minutes) && number(schedule.minutes, 1, 1440), 'schedule.');
+      const result = { from: schedule.from, startDate: schedule.startDate, frequency: schedule.frequency, minutes: schedule.minutes };
+      if (schedule.frequency === 'interval') {
+        requireValue(Number.isInteger(schedule.intervalDays) && number(schedule.intervalDays, 2, MAX_REPEAT_DAYS), 'repeat interval.');
+        result.intervalDays = schedule.intervalDays;
+      }
+      if (schedule.endDate !== undefined) {
+        requireValue(schedule.frequency !== 'once' && validDay(schedule.endDate) && schedule.endDate >= schedule.startDate, 'schedule end date.');
+        result.endDate = schedule.endDate;
+      }
+      return result;
     });
     requireValue(unique(schedules, schedule => schedule.from) && schedules.every((schedule, index) => !index || schedule.from > schedules[index - 1].from), 'schedule ordering.');
     requireValue(list(activity.archives, 1000), 'archive history.');

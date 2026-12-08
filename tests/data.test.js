@@ -22,6 +22,18 @@ test('backup round-trip preserves activities, notes and a running timer as data'
   const state = populated();
   assert.deepEqual(decodeBackup(encodeBackup(state)), state);
 });
+
+test('version 1 backups preserve custom recurrence and reject invalid intervals or dates', () => {
+  const state = populated();
+  const [schedule] = state.activities[0].schedules;
+  Object.assign(schedule, { frequency: 'interval', intervalDays: 3, endDate: '2026-12-31' });
+  assert.deepEqual(decodeBackup(encodeBackup(state)), state);
+  schedule.intervalDays = 1;
+  assert.throws(() => validateState(state), /repeat interval/);
+  schedule.intervalDays = 3;
+  schedule.endDate = '2026-12-06';
+  assert.throws(() => validateState(state), /schedule end date/);
+});
 test('malformed, unsupported and oversized imports are rejected', () => {
   assert.throws(() => decodeBackup('{'), /malformed JSON/);
   assert.throws(() => decodeBackup(JSON.stringify({ format: 'other', version: 1 })), /envelope/);

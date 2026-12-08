@@ -22,7 +22,8 @@ Se eligió JavaScript modular en lugar de añadir TypeScript y un compilador: ma
 
 ## Incluido
 
-- Actividades únicas, diarias y semanales; edición, archivo y restauración.
+- Actividades únicas, diarias, semanales o cada 2–365 días, con minutos por sesión y fecha final opcional para repeticiones. Las recurrencias siguen el calendario desde la fecha de inicio.
+- Filtro por categoría en **All activities**, edición, archivo y restauración.
 - Tarjetas desplazables, detalle, completar/desmarcar y listado de todas las actividades, incluidas las futuras.
 - Notas con edición y eliminación.
 - Temporizador persistente con pausa, reanudación y guardado del tiempo. Recupera el tiempo transcurrido al volver; se limita al objetivo para no sumar días de ausencia.
@@ -34,6 +35,8 @@ Se eligió JavaScript modular en lugar de añadir TypeScript y un compilador: ma
 - Borrador revisable para copiar en ChatGPT; las notas no se incluyen por defecto.
 
 Archivar conserva el historial. Si una tarea única debía ocurrir mientras estaba archivada, restaurarla la programa para hoy; una tarea ya vencida antes de archivar conserva su fecha original.
+
+Por ejemplo, para una revisión breve que toca cada tres días, selecciona **Repeat → Every N days**, escribe **3** y fija **Minutes per session** según el tiempo que quieras dedicarle. Saltar una sesión no mueve la agenda. **End date** incluye esa fecha si le corresponde una sesión. Los respaldos v1 anteriores siguen siendo importables. Para recuperar las nuevas reglas de agenda usa esta versión o una posterior.
 
 ## Empezar en Windows
 

@@ -1,5 +1,6 @@
 /** Pure domain logic. Dates are local calendar days, never UTC date slices. */
 export const CATEGORIES = ['Personal', 'Learning', 'Work', 'Health', 'Home', 'Projects'];
+export const MAX_REPEAT_DAYS = 365;
 
 export function dayKey(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -36,9 +37,14 @@ export function scheduleOn(activity, date) {
 export function isDue(activity, date) {
   if (activity.archives.some(range => date >= range.from && (range.until === null || date < range.until))) return false;
   const schedule = scheduleOn(activity, date);
-  if (!schedule || date < schedule.startDate) return false;
+  if (!schedule || date < schedule.startDate || (schedule.endDate && date > schedule.endDate)) return false;
   if (schedule.frequency === 'once') return date === schedule.startDate;
   if (schedule.frequency === 'daily') return true;
+  if (schedule.frequency === 'interval') {
+    // Map local calendar labels onto a fixed-length day grid so DST cannot shift the cadence.
+    const dayNumber = key => Date.parse(`${key}T00:00:00Z`) / 86400000;
+    return (dayNumber(date) - dayNumber(schedule.startDate)) % schedule.intervalDays === 0;
+  }
   return parseDay(date).getDay() === parseDay(schedule.startDate).getDay();
 }
 
@@ -67,6 +73,8 @@ export function rowsForDate(state, date, carryOver = false, completionIndex = nu
 export function saveActivity(state, fields, id, today = dayKey(), now = Date.now()) {
   const existing = state.activities.find(activity => activity.id === id);
   const schedule = { from: today, startDate: fields.startDate, frequency: fields.frequency, minutes: fields.minutes };
+  if (fields.frequency === 'interval') schedule.intervalDays = fields.intervalDays;
+  if (fields.frequency !== 'once' && fields.endDate) schedule.endDate = fields.endDate;
   if (!existing) {
     state.activities.push({ id: uid(), title: fields.title, details: fields.details,
       category: fields.category, createdAt: now, archivedOn: null, archives: [], schedules: [schedule] });
@@ -74,7 +82,7 @@ export function saveActivity(state, fields, id, today = dayKey(), now = Date.now
   }
   // Preserve old calendar expectations. Only schedule changes create a new revision.
   const prior = scheduleOn(existing, today);
-  const changed = !prior || ['startDate', 'frequency', 'minutes'].some(key => prior[key] !== schedule[key]);
+  const changed = !prior || ['startDate', 'frequency', 'minutes', 'intervalDays', 'endDate'].some(key => prior[key] !== schedule[key]);
   if (changed) {
     existing.schedules = existing.schedules.filter(item => item.from < today);
     existing.schedules.push(schedule);
