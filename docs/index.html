@@ -37,6 +37,7 @@
       <span id="birthday-message"></span><span id="birthday-more"></span>
     </button>
     <p id="notice" class="notice" role="status" aria-live="polite" aria-atomic="true"></p>
+    <div class="app-content">
     <main id="content" tabindex="-1">
       <section id="today-view" aria-labelledby="today-title">
         <div class="day-navigation" role="group" aria-label="Choose an activity day">
@@ -50,12 +51,6 @@
         <section class="progress-card" aria-label="Progress for the selected day">
           <p class="progress-number"><span id="done-count">0</span><span id="total-count"> of 0</span> done</p>
           <progress id="daily-progress" aria-label="Activities complete" max="100" value="0"></progress>
-        </section>
-        <section id="active-timer" class="focus-card" aria-label="Active focus timer" hidden>
-          <div class="focus-header"><span class="eyebrow" id="timer-state">FOCUS SESSION</span><span class="live-dot" aria-hidden="true"></span></div>
-          <p class="focus-title" id="timer-title"></p><div class="focus-time" id="timer-clock" role="timer" aria-live="off">00:00</div>
-          <div class="button-row"><button type="button" id="timer-pause" class="secondary">Pause</button><button type="button" id="timer-finish" class="primary">Save time</button><button type="button" id="timer-discard" class="text-button">Discard</button></div>
-          <p class="hint" id="timer-hint"></p>
         </section>
         <div id="activity-controls" class="activity-controls">
           <div class="segmented" role="group" aria-label="Activity status"><button type="button" id="filter-pending" aria-pressed="true">Pending</button><button type="button" id="filter-done" aria-pressed="false">Done</button></div>
@@ -83,6 +78,20 @@
       <section id="insights-view" aria-labelledby="insights-title" hidden><h1 id="insights-title" class="sr-only">Insights</h1><div id="insights-content"></div></section>
       <section id="notes-view" aria-labelledby="notes-title" hidden><div class="section-heading"><h1 id="notes-title" class="sr-only">Notes</h1><button type="button" id="note-add" class="primary">+ New note</button></div><div id="notes-list" class="notes-list"></div></section>
     </main>
+      <div id="activity-count-in" class="activity-count-in" role="status" aria-atomic="true" tabindex="-1" hidden></div>
+    </div>
+    <section id="active-timer" class="timer-strip" aria-label="Active focus timer" hidden>
+      <div class="timer-strip-readout">
+        <p id="timer-title"></p>
+        <span id="timer-state" class="sr-only"></span>
+        <span id="timer-clock" role="timer" aria-label="Focus time remaining">00:00</span>
+      </div>
+      <div class="timer-strip-actions">
+        <button type="button" id="timer-pause" class="text-button">Pause</button>
+        <button type="button" id="timer-finish" class="text-button">Save time</button>
+        <button type="button" id="timer-discard" class="text-button">Discard</button>
+      </div>
+    </section>
     <nav class="top-nav" aria-label="Main navigation">
       <button type="button" data-view="today" aria-current="page">Today</button>
       <button type="button" data-view="calendar">Calendar</button>
@@ -109,7 +118,7 @@
         <span id="ambient-weather-time" class="hint" role="status"></span>
       </span>
     </span>
-    <button type="button" id="ambient-return" class="ambient-return">Back to Today</button>
+    <button type="button" id="ambient-dismiss" class="ambient-dismiss" aria-label="Return to Today"></button>
   </section>
   <noscript><p class="noscript">Personal Hub needs JavaScript. Enable it in Safari settings and reload.</p></noscript>
 </body>

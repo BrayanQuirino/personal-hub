@@ -22,6 +22,7 @@ let activityDate = dayKey();
 let fieldCount = 0, previousFocus = null, ambientFocus = null, weatherError = '';
 let period = 'month', periodDate = dayKey().slice(0, 7), wakeStatus = 'Not active';
 let workerRegistration = null, refreshRequested = false, processingTimer = false, failedTimerId = null;
+let countIn = null;
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -46,6 +47,7 @@ function commit(mutator, message = 'Saved on this device.') {
   catch (error) { render(); notice(error.message, true); return false; }
 }
 function openDialog(title) {
+  cancelCountIn();
   if (!modal.open) previousFocus = document.activeElement;
   $('modal-title').textContent = title; modalBody.replaceChildren();
   if (!modal.open) modal.showModal();
@@ -125,11 +127,7 @@ function render() {
     const canStart = isToday && !row.done && Boolean(row.schedule?.minutes);
     const detail = button('', () => {
       if (!canStart || activityDate !== dayKey()) { activityDetails(row.activity.id, row.date); return; }
-      if (store.state.settings.sound) enableAudio().catch(() => {});
-      if (commit(next => startActivityTimer(next, row.activity.id, row.date), 'Focus timer started.')) {
-        $('content').scrollTop = 0;
-        $('timer-pause').focus({ preventScroll: true });
-      }
+      beginCountIn(row);
     }, 'activity-detail');
     if (canStart) detail.setAttribute('aria-label', `Start ${row.activity.title}, ${row.activity.category}, ${row.schedule.minutes} minutes`);
     const meta = element('span', undefined, 'activity-meta');
@@ -160,6 +158,7 @@ function render() {
 }
 
 function navigate(next) {
+  cancelCountIn();
   view = next;
   if (next === 'today') { activityDate = dayKey(); filter = 'pending'; }
   for (const item of ['today', 'calendar', 'insights', 'notes']) $(`${item}-view`).hidden = item !== next;
@@ -173,6 +172,7 @@ function navigate(next) {
 }
 
 function moveActivityDay(offset) {
+  cancelCountIn();
   const next = addDays(activityDate, offset);
   if (!validDay(next)) return;
   activityDate = next;
@@ -180,6 +180,40 @@ function moveActivityDay(offset) {
   $('content').scrollTop = 0;
   render();
   if ($(offset < 0 ? 'day-prev' : 'day-next').disabled) $(offset < 0 ? 'day-next' : 'day-prev').focus();
+}
+
+function cancelCountIn() {
+  if (!countIn) return;
+  clearTimeout(countIn.timeout);
+  const focus = countIn.focus;
+  countIn = null;
+  $('activity-count-in').hidden = true;
+  $('content').inert = false;
+  if (focus?.isConnected) focus.focus({ preventScroll: true });
+}
+
+function beginCountIn(row) {
+  if (countIn) return;
+  if (store.state.settings.sound) enableAudio().catch(() => {});
+  const overlay = $('activity-count-in');
+  const request = { focus: document.activeElement, timeout: null };
+  countIn = request;
+  overlay.dataset.category = row.activity.category;
+  overlay.hidden = false;
+  overlay.focus({ preventScroll: true });
+  $('content').inert = true;
+  function showNumber(number) {
+    if (countIn !== request) return;
+    if (number > 0) {
+      overlay.replaceChildren(element('span', String(number)));
+      request.timeout = setTimeout(() => showNumber(number - 1), 1000);
+      return;
+    }
+    cancelCountIn();
+    if (view !== 'today' || activityDate !== dayKey() || document.hidden) return;
+    if (commit(next => startActivityTimer(next, row.activity.id, row.date), '')) enterAmbient();
+  }
+  showNumber(3);
 }
 
 function renderCalendar() {
@@ -482,7 +516,7 @@ function showBirthdays() {
 
 function renderTimer() {
   const timer = store.state.timer;
-  $('active-timer').hidden = !timer || activityDate !== dayKey();
+  $('active-timer').hidden = !timer || view !== 'today' || activityDate !== dayKey();
   $('ambient-timer').hidden = !timer;
   $('ambient').classList.toggle('ambient-in-session', Boolean(timer));
   if (!timer) return;
@@ -494,8 +528,6 @@ function renderTimer() {
   $('timer-state').textContent = remaining <= 0 ? 'SESSION COMPLETE' : timer.runningSince === null ? 'PAUSED' : 'FOCUS SESSION';
   $('timer-pause').textContent = timer.runningSince === null ? 'Resume' : 'Pause';
   $('timer-pause').disabled = remaining <= 0;
-  $('timer-hint').textContent = remaining <= 0 ? 'Save time before completing the activity.' :
-    `For alarms while locked, use a native timer.${store.state.settings.sound && !audioReady() ? ' Enable sound in Settings.' : ''}`;
   $('ambient-activity').textContent = timer.title;
   $('ambient-countdown').textContent = clockTime(remaining);
   $('ambient-session-state').textContent = `${timer.category} · ${remaining <= 0 ? 'Session complete' : timer.runningSince === null ? 'Paused' : 'Focus'}`;
@@ -817,12 +849,14 @@ function updateAmbientClock() {
   $('ambient-time').textContent = now.toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 function enterAmbient() {
-  if (modal.open) return;
+  if (modal.open || countIn || !$('ambient').hidden) return;
   ambientFocus = document.activeElement;
+  document.documentElement.classList.add('ambient-open');
   $('ambient').hidden = false; $('shell').inert = true; $('shell').setAttribute('aria-hidden', 'true');
-  updateAmbientClock(); renderWeather(); $('ambient-return').focus(); refreshWeather();
+  updateAmbientClock(); renderWeather(); $('ambient-dismiss').focus({ preventScroll: true }); refreshWeather();
 }
 function exitAmbient() {
+  document.documentElement.classList.remove('ambient-open');
   $('ambient').hidden = true; $('shell').inert = false; $('shell').removeAttribute('aria-hidden');
   lastInteraction = Date.now();
   if (ambientFocus?.isConnected) ambientFocus.focus(); else $('ambient-open').focus();
@@ -874,11 +908,12 @@ modal.addEventListener('close', () => {
   openPreparedRoutine();
 });
 $('ambient-open').addEventListener('click', enterAmbient);
-$('ambient-return').addEventListener('click', () => {
+$('ambient-dismiss').addEventListener('click', () => {
   exitAmbient();
   if (view !== 'today') navigate('today');
 });
 $('ambient').addEventListener('keydown', event => { if (event.key === 'Escape') exitAmbient(); });
+$('activity-count-in').addEventListener('keydown', event => { if (event.key === 'Escape') cancelCountIn(); });
 $('timer-pause').addEventListener('click', () => commit(next => {
   if (!next.timer) return;
   if (next.timer.runningSince === null) resumeTimer(next.timer); else pauseTimer(next.timer);
@@ -906,7 +941,8 @@ window.addEventListener('hashchange', openPreparedRoutine);
 window.addEventListener('offline', () => { render(); renderWeather(); });
 window.addEventListener('pageshow', () => { tick(); refreshWeather(); });
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) { lastInteraction = Date.now(); tick(); render(); applyWakeLock(); refreshWeather(); }
+  if (document.hidden) cancelCountIn();
+  else { lastInteraction = Date.now(); tick(); render(); applyWakeLock(); refreshWeather(); }
 });
 
 if (!store.fault && (!store.state.weeklyRoutineInstalled || !store.state.dailyBasicsInstalled)) {

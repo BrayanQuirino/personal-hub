@@ -12,11 +12,11 @@ Un enlace de plan de Personal Hub permite revisar y añadir varias rutinas a la 
 
 En vertical, Today usa la altura visible de Safari (`100dvh` cuando está disponible). Las barras del navegador reducen esa altura frente a la instalación desde la pantalla de inicio. Las actividades aparecen en dos columnas de cuadros. Si necesitas ver más, desplázate dentro del área central. El menú inferior queda visible.
 
-Usa las flechas junto a la fecha para revisar la agenda de otros días. Toca **Today** en el menú inferior para volver al día actual. Tocar una actividad pendiente de hoy empieza su cuenta regresiva. Si hay otra sesión corriendo, Hub guarda su tiempo medido antes de iniciar la nueva. Puedes editar los minutos y la hora de inicio desde **All activities → Edit**.
+Usa las flechas junto a la fecha para revisar la agenda de otros días. Toca **Today** en el menú inferior para volver al día actual. Al tocar una actividad pendiente de hoy, Hub muestra 3, 2, 1 y abre el modo ambiental al iniciar la cuenta regresiva. Si hay otra sesión corriendo, Hub guarda su tiempo medido antes de iniciar la nueva. Puedes editar los minutos y la hora de inicio desde **All activities → Edit**.
 
 ## Temporizadores y sonido
 
-El temporizador web recupera el tiempo transcurrido al volver a la app y limita lo registrado al objetivo. El modo ambiental mueve el reloj y la fecha arriba para mostrar la actividad y la cuenta regresiva en el centro. Pulsa Save time para crear registros, y completa la actividad por separado. El tiempo pausado no cuenta; sesiones que cruzan medianoche se reparten por fecha local. Mantén fecha y hora automáticas.
+El temporizador web recupera el tiempo transcurrido al volver a la app y limita lo registrado al objetivo. El modo ambiental mueve el reloj y la fecha arriba para mostrar la actividad y la cuenta regresiva en el centro. Toca la pantalla ambiental para volver a Today. Allí puedes usar **Pause**, **Save time** y **Discard** en la franja debajo de las tarjetas. El tiempo pausado no cuenta y las sesiones que cruzan medianoche se reparten por fecha local.
 
 En Settings activa el sonido y pulsa Enable sound. Es un aviso con la app visible, no una alarma garantizada con el teléfono bloqueado. Para una alarma fiable al suspender la web, usa el temporizador nativo de Reloj.
 

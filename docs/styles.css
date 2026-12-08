@@ -44,13 +44,8 @@
   .activity-list{gap:4px;max-height:none;overflow:visible;padding:2px 4px}
   .activity-card{gap:6px;min-height:46px;padding:0 8px;border-radius:10px}
   .activity-detail{min-height:44px}
-  .activity-name,.activity-meta,.focus-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .activity-name,.activity-meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .activity-meta{margin-top:2px}
-  .focus-card{padding:6px 10px;margin-bottom:8px;border-radius:14px}
-  .focus-title{margin:0}
-  .focus-time{font-size:26px;line-height:1.1;margin:2px 0}
-  .focus-card .hint{margin-top:2px}
-  .focus-card .primary,.focus-card .secondary{min-height:44px;padding:5px 8px}
   .app-footer{flex-shrink:0;margin-top:0;padding-top:0}
   .notice:not(:empty){padding:2px 0}
   .banner{padding:4px 8px;margin:2px 0}
@@ -74,7 +69,17 @@
 .day-navigation .icon-button{font-size:30px}
 .app-shell{height:100vh;height:100dvh;display:flex;flex-direction:column}
 .app-header,.top-nav,.app-footer,.banner,.notice{flex-shrink:0}
-#content{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.app-content{position:relative;display:flex;flex:1;min-height:0}
+#content{flex:1;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.activity-count-in{
+  position:absolute;inset:0;z-index:2;display:grid;place-items:center;
+  background:#11141ad9;color:var(--activity-tone,var(--accent));text-align:center;
+}
+.activity-count-in span{font:650 clamp(72px,28vw,160px)/1 ui-monospace,monospace}
+@media(prefers-reduced-motion:no-preference){
+  .activity-count-in span{animation:count-in-reveal 220ms ease-out both}
+}
+@keyframes count-in-reveal{from{opacity:.3;transform:scale(.8)}to{opacity:1;transform:scale(1)}}
 .progress-card{display:grid;grid-template-columns:1fr auto;gap:4px 8px;padding:4px 0 8px;margin:0 0 8px;border:0;background:none}
 .progress-card .eyebrow,.progress-number{font-size:13px;line-height:1.4;letter-spacing:0;margin:0;color:var(--muted)}
 .progress-card progress{grid-column:1 / -1;width:100%;height:5px;border:0;border-radius:4px;overflow:hidden;accent-color:var(--accent);background:#36383e}
@@ -116,17 +121,24 @@
   border-color:#ffffff26;box-shadow:inset 0 1px 0 #ffffff21,0 3px 8px #0004;
 }
 .today-shortcuts button{min-height:62px;border-radius:15px;text-align:left;padding-inline:12px}
-.focus-card{background:linear-gradient(160deg,#ffffff11,transparent),var(--surface);border-color:var(--activity-tone);margin-bottom:8px}
-.focus-time,.focus-header .eyebrow{color:var(--activity-tone)}
-.focus-time{font-family:ui-monospace,monospace}
-.focus-card .primary{background:var(--activity-tone)}
+.timer-strip{
+  flex-shrink:0;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;
+  border-top:1px solid var(--line);padding-top:2px;
+}
+.timer-strip-readout{min-width:0;font-size:12px}
+#timer-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#timer-clock{font:600 16px/1.3 ui-monospace,monospace;color:var(--activity-tone)}
+.timer-strip-actions{display:flex;gap:2px}
+.timer-strip-actions button{min-width:44px;padding-inline:4px}
 .top-nav{justify-content:space-between;gap:4px;margin:10px 0 0;border-top:1px solid var(--line);border-bottom:0}
 .top-nav button{flex:1;min-width:0;min-height:44px}
 .top-nav .assistant-nav{margin-left:0}
+.ambient-open{overflow:hidden;background:#141a28}
 .ambient{
+  position:fixed;inset:0;width:auto;height:auto;overscroll-behavior:none;
   background:linear-gradient(#0a122438,#0a12242b 60%,#0a122477),#141a28 url('./assets/ambient-lake.webp') center 60% / cover no-repeat;
-  color:#f9faff;display:grid;grid-template-rows:minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);
-  padding:max(16px,env(safe-area-inset-top)) 20px max(22px,env(safe-area-inset-bottom));
+  color:#f9faff;display:grid;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr);
+  padding:max(16px,env(safe-area-inset-top)) 20px max(16px,env(safe-area-inset-bottom));
   gap:12px;text-shadow:0 2px 8px #070e1d9c;
 }
 .ambient-readout{display:grid;justify-items:center;align-content:center;gap:8px;min-width:0}
@@ -135,18 +147,19 @@
 .ambient-in-session .ambient-time{font-size:clamp(32px,11vw,54px);letter-spacing:-1px}
 .ambient-date{font-size:17px;letter-spacing:0}
 .ambient-time{font-size:clamp(50px,min(22vw,22dvh),130px);line-height:1;font-weight:500;font-variant-numeric:tabular-nums}
-.ambient-conditions,.ambient-timer,.ambient-return{
+.ambient-timer{
   display:grid;justify-items:center;gap:1px;background:linear-gradient(150deg,#ffffff22,#ffffff09),#202d4ad2;
   border:1px solid #eef4ff47;border-radius:20px;padding:5px 12px;text-shadow:none;overflow-wrap:anywhere;
 }
 .ambient-weather{font-size:16px}
 .ambient-conditions .hint{color:#e0e6f3}
-.ambient-conditions{max-width:min(100%,340px);text-align:center}
+.ambient-conditions{display:grid;justify-items:center;gap:1px;max-width:min(100%,340px);text-align:center;text-shadow:0 2px 8px #090d1e}
 .ambient-timer{color:var(--activity-tone);width:min(100%,400px);padding:16px;gap:6px;font-size:17px;font-weight:600}
 #ambient-activity{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 #ambient-countdown{font:500 clamp(42px,13vw,82px)/1 ui-monospace,monospace;font-variant-numeric:tabular-nums}
 .ambient-timer .hint{color:#e0e6f3}
-.ambient-return{position:static;justify-self:center;align-items:center;min-height:44px;padding-inline:18px;color:inherit;font-size:14px;letter-spacing:0}
+.ambient-dismiss{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:transparent}
+.ambient-dismiss:focus-visible{outline-offset:-4px}
 .birthday-banner{width:100%;min-height:44px;flex-shrink:0;text-align:left}
 .birthday-banner span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .birthday-banner span:last-child{flex:none;font-weight:600}
