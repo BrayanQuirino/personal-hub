@@ -18,6 +18,7 @@ const modal = $('modal'), modalBody = $('modal-content');
 let view = 'today', filter = 'pending', lastDay = dayKey(), lastInteraction = Date.now();
 let manageCategory = '';
 let calendarDate = dayKey();
+let activityDate = dayKey();
 let fieldCount = 0, previousFocus = null, ambientFocus = null, weatherError = '';
 let locatingWeather = false, weatherLocationError = '';
 let period = 'month', periodDate = dayKey().slice(0, 7), wakeStatus = 'Not active';
@@ -97,8 +98,14 @@ function render() {
   $('birthday-message').textContent = nextBirthday ? `${formatDate(nextBirthday.date)} · Birthday · ${nextBirthday.name}` : '';
   $('birthday-more').textContent = birthdays.length > 1 ? `+${birthdays.length - 1}` : 'View';
   $('connection-status').replaceChildren(element('i'), document.createTextNode(store.fault ? 'Storage needs attention' : navigator.onLine ? 'Saved on this device' : 'Offline · saved on this device'));
-  $('date-label').textContent = new Date().toLocaleDateString('en', { weekday: 'long', month: 'short', day: 'numeric' });
-  const rows = rowsForDate(state, dayKey(), true), done = rows.filter(row => row.done).length;
+  const today = dayKey(), date = parseDay(activityDate);
+  const isToday = activityDate === today;
+  $('today-title').textContent = isToday ? 'Today' : activityDate === addDays(today, 1) ? 'Tomorrow' :
+    activityDate === addDays(today, -1) ? 'Yesterday' : date.toLocaleDateString('en', { weekday: 'long' });
+  $('date-label').textContent = date.toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' });
+  $('day-prev').disabled = activityDate === '2000-01-01';
+  $('day-next').disabled = activityDate === '2100-12-31';
+  const rows = rowsForDate(state, activityDate, isToday), done = rows.filter(row => row.done).length;
   if (!rows.length) filter = 'pending';
   $('activity-controls').hidden = !rows.length;
   const percent = rows.length ? Math.round(done / rows.length * 100) : 0;
@@ -109,26 +116,31 @@ function render() {
   const list = $('activity-list'); list.replaceChildren();
   const visible = rows.filter(row => row.done === (filter === 'done'));
   if (!visible.length) {
-    if (filter === 'pending' && !rows.length) list.append(button('New activity +', () => activityEditor(), 'primary today-create'));
-    else list.append(element('p', filter === 'done' ? 'No completed activities today.' : 'No pending activities today.', 'muted list-empty'));
+    if (!rows.length && activityDate >= today) list.append(button('New activity +', () => activityEditor(undefined, activityDate), 'primary today-create'));
+    else list.append(element('p', filter === 'done' ? 'No completed activities.' : 'No pending activities.', 'muted list-empty'));
   }
   $('activity-add').hidden = filter === 'pending' && !rows.length;
   for (const row of visible) {
     const card = element('article', undefined, `activity-card${row.done ? ' is-done' : ''}`);
     card.dataset.category = row.activity.category;
-    const toggle = button(row.done ? '✓' : '○', () => {
-      commit(next => toggleCompletion(next, row.activity.id, row.date), row.done ? 'Activity marked pending.' : 'Activity completed.');
-      $(filter === 'pending' ? 'filter-pending' : 'filter-done').focus({ preventScroll: true });
-    }, 'activity-complete');
-    toggle.setAttribute('aria-label', `${row.done ? 'Mark pending' : 'Mark complete'}: ${row.activity.title}`);
-    const detail = button('', () => activityDetails(row.activity.id, row.date), 'activity-detail');
+    const detail = button('', () => activityDetails(row.activity.id, row.date, activityDate), 'activity-detail');
     const meta = element('span', undefined, 'activity-meta');
     meta.textContent = `${row.activity.category} · ${row.schedule?.minutes ?? 15} min${row.overdue ? ` · Since ${formatDate(row.date)}` : ''}`;
     const copy = element('span', undefined, 'activity-copy');
     copy.append(element('span', row.activity.title, 'activity-name'), meta);
     const arrow = element('span', '›', 'activity-arrow'); arrow.setAttribute('aria-hidden', 'true');
     detail.append(copy, arrow);
-    card.append(detail, toggle); list.append(card);
+    card.append(detail);
+    if (isToday) {
+      const toggle = button(row.done ? '✓' : '○', () => {
+        if (activityDate !== dayKey()) { render(); return; }
+        commit(next => toggleCompletion(next, row.activity.id, row.date), row.done ? 'Activity marked pending.' : 'Activity completed.');
+        $(filter === 'pending' ? 'filter-pending' : 'filter-done').focus({ preventScroll: true });
+      }, 'activity-complete');
+      toggle.setAttribute('aria-label', `${row.done ? 'Mark pending' : 'Mark complete'}: ${row.activity.title}`);
+      card.append(toggle);
+    }
+    list.append(card);
   }
   renderTimer();
   if (view === 'insights') renderInsights();
@@ -140,6 +152,7 @@ function render() {
 
 function navigate(next) {
   view = next;
+  if (next === 'today') { activityDate = dayKey(); filter = 'pending'; }
   for (const item of ['today', 'calendar', 'insights', 'notes']) $(`${item}-view`).hidden = item !== next;
   document.querySelectorAll('[data-view]').forEach(node => {
     if (node.dataset.view === next) node.setAttribute('aria-current', 'page'); else node.removeAttribute('aria-current');
@@ -148,6 +161,16 @@ function navigate(next) {
   const content = $('content');
   content.scrollTop = 0;
   content.focus();
+}
+
+function moveActivityDay(offset) {
+  const next = addDays(activityDate, offset);
+  if (!validDay(next)) return;
+  activityDate = next;
+  filter = 'pending';
+  $('content').scrollTop = 0;
+  render();
+  if ($(offset < 0 ? 'day-prev' : 'day-next').disabled) $(offset < 0 ? 'day-next' : 'day-prev').focus();
 }
 
 function renderCalendar() {
@@ -214,7 +237,7 @@ function moveCalendarMonth(direction) {
   if (control.disabled) $(direction < 0 ? 'calendar-next' : 'calendar-prev').focus();
 }
 
-function activityEditor(id) {
+function activityEditor(id, startDate = dayKey()) {
   const activity = store.state.activities.find(item => item.id === id);
   const original = JSON.stringify(activity);
   const existing = activity ? scheduleOn(activity, dayKey()) ?? activity.schedules.at(-1) : null;
@@ -227,7 +250,7 @@ function activityEditor(id) {
   const interval = field(form, 'Days between sessions', 'number', existing?.intervalDays ?? 3);
   interval.min = 2; interval.max = MAX_REPEAT_DAYS; interval.step = 1;
   const grid = element('div', undefined, 'form-grid'); form.append(grid);
-  const date = field(grid, 'Start date', 'date', existing?.startDate ?? dayKey());
+  const date = field(grid, 'Start date', 'date', existing?.startDate ?? startDate);
   date.required = true; date.min = existing?.startDate < dayKey() ? existing.startDate : dayKey(); date.max = '2100-12-31';
   const end = field(grid, 'End date (optional)', 'date', existing?.endDate ?? '');
   end.max = date.max;
@@ -261,17 +284,22 @@ function activityEditor(id) {
   title.focus();
 }
 
-function activityDetails(id, date) {
+function activityDetails(id, date, viewingDate) {
   const activity = store.state.activities.find(item => item.id === id); if (!activity) return;
   const schedule = scheduleOn(activity, date) ?? activity.schedules.at(-1);
   openDialog(activity.title);
   modalBody.append(element('p', `${activity.category} · ${formatDate(date)}`, 'eyebrow'),
     element('p', scheduleSummary(schedule), 'hint'));
   if (activity.details) modalBody.append(element('p', activity.details, 'dialog-details'));
+  if (viewingDate !== dayKey()) {
+    modalBody.append(button('Edit activity', () => activityEditor(id), 'secondary'));
+    return;
+  }
   const minutes = field(modalBody, 'Focus minutes', 'number', schedule.minutes); minutes.min = 1; minutes.max = 1440; minutes.step = 1; minutes.required = true;
   const error = formError(modalBody), actions = element('div', undefined, 'stack');
   actions.append(button(store.state.timer ? 'A timer is already active' : 'Start focus timer', async () => {
     if (!minutes.reportValidity()) return;
+    if (viewingDate !== dayKey()) { error.textContent = 'Open the activity from Today to start a timer.'; return; }
     if (store.state.timer) { error.textContent = 'Save or discard your current timer first.'; return; }
     // Unlock audio only from an explicit interaction; an unavailable chime never blocks a timer.
     if (store.state.settings.sound) { try { await enableAudio(); } catch { notice('Sound needs another tap in Settings. The timer will still run.'); } }
@@ -283,6 +311,7 @@ function activityDetails(id, date) {
   const row = element('div', undefined, 'button-row');
   const done = store.state.completions.some(item => item.activityId === id && item.date === date);
   row.append(button(done ? 'Mark pending' : 'Complete activity', () => {
+    if (viewingDate !== dayKey()) { error.textContent = 'Open the activity from Today to update its completion.'; return; }
     if (commit(next => toggleCompletion(next, id, date), done ? 'Activity marked pending.' : 'Activity completed.')) closeDialog();
   }), button('Edit activity', () => activityEditor(id)));
   actions.append(row); modalBody.append(actions);
@@ -442,7 +471,7 @@ function showBirthdays() {
 
 function renderTimer() {
   const timer = store.state.timer;
-  $('active-timer').hidden = !timer;
+  $('active-timer').hidden = !timer || activityDate !== dayKey();
   $('ambient-timer').hidden = !timer;
   if (!timer) return;
   $('active-timer').dataset.category = timer.category;
@@ -462,6 +491,7 @@ function tick() {
   const today = dayKey();
   if (today !== lastDay) {
     if (calendarDate === lastDay) calendarDate = today;
+    if (activityDate === lastDay) activityDate = today;
     lastDay = today; render();
   }
   const timer = store.state.timer;
@@ -824,7 +854,9 @@ async function registerOffline() {
 }
 
 document.querySelectorAll('[data-view]').forEach(node => node.addEventListener('click', () => navigate(node.dataset.view)));
-$('activity-add').addEventListener('click', () => activityEditor());
+$('activity-add').addEventListener('click', () => activityEditor(undefined, activityDate < dayKey() ? dayKey() : activityDate));
+$('day-prev').addEventListener('click', () => moveActivityDay(-1));
+$('day-next').addEventListener('click', () => moveActivityDay(1));
 $('activities-manage').addEventListener('click', manageActivities);
 $('calendar-today').addEventListener('click', () => { calendarDate = dayKey(); renderCalendar(); });
 $('calendar-prev').addEventListener('click', () => moveCalendarMonth(-1));

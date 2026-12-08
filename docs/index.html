@@ -39,9 +39,15 @@
     <p id="notice" class="notice" role="status" aria-live="polite" aria-atomic="true"></p>
     <main id="content" tabindex="-1">
       <section id="today-view" aria-labelledby="today-title">
-        <h1 id="today-title" class="today-title">Today</h1>
-        <section class="progress-card" aria-label="Today's progress">
-          <p class="eyebrow" id="date-label"></p>
+        <div class="day-navigation" role="group" aria-label="Choose an activity day">
+          <button type="button" id="day-prev" class="icon-button" aria-label="Previous day">‹</button>
+          <div class="day-heading" aria-live="polite" aria-atomic="true">
+            <h1 id="today-title" class="today-title">Today</h1>
+            <p id="date-label" class="muted"></p>
+          </div>
+          <button type="button" id="day-next" class="icon-button" aria-label="Next day">›</button>
+        </div>
+        <section class="progress-card" aria-label="Progress for the selected day">
           <p class="progress-number"><span id="done-count">0</span><span id="total-count"> of 0</span> done</p>
           <progress id="daily-progress" aria-label="Activities complete" max="100" value="0"></progress>
         </section>
