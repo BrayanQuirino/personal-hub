@@ -2,7 +2,7 @@ import { addBirthdays, addDays, addRoutinePlan, birthdayDate, birthdayMessages, 
   createTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats, uid } from './domain.js';
 import { MAX_BACKUP_BYTES, decodeBackup, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan } from './schema.js';
 import { createStore, STORAGE_KEY } from './storage.js';
-import { enableAudio, audioReady, playChime, setKeepAwake, shortcutURL, downloadText, copyText } from './platform.js';
+import { enableAudio, audioReady, playChime, setKeepAwake, shortcutURL, downloadText, copyText, getApproximateLocation } from './platform.js';
 import { clearAppleWeather, createWeatherClient, readAppleWeather, saveAppleWeather, weatherDescription } from './weather.js';
 
 const $ = id => document.getElementById(id);
@@ -16,11 +16,10 @@ const store = createStore(browserStorage);
 const weatherClient = createWeatherClient(browserStorage);
 const modal = $('modal'), modalBody = $('modal-content');
 let view = 'today', filter = 'pending', lastDay = dayKey(), lastInteraction = Date.now();
-const mobilePortrait = window.matchMedia('(max-width: 600px) and (orientation: portrait)');
-let activityPage = 0;
 let manageCategory = '';
 let calendarDate = dayKey();
 let fieldCount = 0, previousFocus = null, ambientFocus = null, weatherError = '';
+let locatingWeather = false, weatherLocationError = '';
 let period = 'month', periodDate = dayKey().slice(0, 7), wakeStatus = 'Not active';
 let workerRegistration = null, refreshRequested = false, processingTimer = false, failedTimerId = null;
 
@@ -89,6 +88,7 @@ function clockTime(milliseconds) {
 
 function render() {
   const state = store.state;
+  const content = $('content'), scrollTop = content.scrollTop;
   $('storage-fault').hidden = !store.fault;
   $('storage-fault').textContent = store.fault ?? '';
   const birthdays = birthdayMessages(state.birthdays);
@@ -108,32 +108,24 @@ function render() {
   $('filter-done').setAttribute('aria-pressed', String(filter === 'done'));
   const list = $('activity-list'); list.replaceChildren();
   const visible = rows.filter(row => row.done === (filter === 'done'));
-  const pageSize = mobilePortrait.matches ? 1 : Math.max(1, visible.length);
-  const pages = Math.max(1, Math.ceil(visible.length / pageSize));
-  activityPage = Math.min(activityPage, pages - 1);
-  $('activity-pages').hidden = pages === 1;
-  $('activity-page').textContent = `${activityPage + 1} / ${pages}`;
-  $('activity-prev').disabled = activityPage === 0;
-  $('activity-next').disabled = activityPage === pages - 1;
   if (!visible.length) {
     if (filter === 'pending' && !rows.length) list.append(button('New activity +', () => activityEditor(), 'primary today-create'));
     else list.append(element('p', filter === 'done' ? 'No completed activities today.' : 'No pending activities today.', 'muted list-empty'));
   }
   $('activity-add').hidden = filter === 'pending' && !rows.length;
-  const start = activityPage * pageSize;
-  for (const row of visible.slice(start, start + pageSize)) {
+  for (const row of visible) {
     const card = element('article', undefined, `activity-card${row.done ? ' is-done' : ''}`);
     card.dataset.category = row.activity.category;
-    const toggle = button(row.done ? 'Mark pending' : 'Mark complete', () => {
+    const toggle = button(row.done ? '✓' : '○', () => {
       commit(next => toggleCompletion(next, row.activity.id, row.date), row.done ? 'Activity marked pending.' : 'Activity completed.');
-      $(filter === 'pending' ? 'filter-pending' : 'filter-done').focus();
-    }, 'secondary activity-complete');
-    toggle.setAttribute('aria-label', `${toggle.textContent}: ${row.activity.title}`);
+      $(filter === 'pending' ? 'filter-pending' : 'filter-done').focus({ preventScroll: true });
+    }, 'activity-complete');
+    toggle.setAttribute('aria-label', `${row.done ? 'Mark pending' : 'Mark complete'}: ${row.activity.title}`);
     const detail = button('', () => activityDetails(row.activity.id, row.date), 'activity-detail');
     const meta = element('span', undefined, 'activity-meta');
     meta.textContent = `${row.activity.category} · ${row.schedule?.minutes ?? 15} min${row.overdue ? ` · Since ${formatDate(row.date)}` : ''}`;
     const copy = element('span', undefined, 'activity-copy');
-    copy.append(meta, element('span', row.activity.title, 'activity-name'));
+    copy.append(element('span', row.activity.title, 'activity-name'), meta);
     const arrow = element('span', '›', 'activity-arrow'); arrow.setAttribute('aria-hidden', 'true');
     detail.append(copy, arrow);
     card.append(detail, toggle); list.append(card);
@@ -143,6 +135,7 @@ function render() {
   if (view === 'notes') renderNotes();
   if (view === 'calendar') renderCalendar();
   renderWeather();
+  content.scrollTop = scrollTop;
 }
 
 function navigate(next) {
@@ -451,7 +444,6 @@ function renderTimer() {
   const timer = store.state.timer;
   $('active-timer').hidden = !timer;
   $('ambient-timer').hidden = !timer;
-  $('today-view').classList.toggle('has-timer', Boolean(timer));
   if (!timer) return;
   $('active-timer').dataset.category = timer.category;
   $('ambient-timer').dataset.category = timer.category;
@@ -596,7 +588,7 @@ function showAssistant() {
   modalBody.append(actions, feedback, element('p', 'ChatGPT opens separately. This app cannot read your chats or send autonomous AI reminders. You decide what to share.', 'hint'));
 }
 
-function settings() {
+function settings(focusWeather = false) {
   openDialog('Settings');
   modalBody.append(button('Birthdays', showBirthdays, 'secondary wide'));
   const config = store.state.settings, form = element('form');
@@ -620,13 +612,15 @@ function settings() {
   const latitude = field(grid, 'Latitude', 'number', config.weather?.latitude ?? ''); latitude.min = -90; latitude.max = 90; latitude.step = 'any';
   const longitude = field(grid, 'Longitude', 'number', config.weather?.longitude ?? ''); longitude.min = -180; longitude.max = 180; longitude.step = 'any';
   const locationFeedback = element('p', '', 'hint'); locationFeedback.setAttribute('role', 'status');
-  form.append(button('Use my approximate location', () => {
-    if (!navigator.geolocation) { locationFeedback.textContent = 'Location is unavailable. Enter coordinates manually.'; return; }
+  form.append(button('Use my approximate location', async () => {
     locationFeedback.textContent = 'Waiting for location permission…';
-    navigator.geolocation.getCurrentPosition(position => {
-      latitude.value = position.coords.latitude.toFixed(2); longitude.value = position.coords.longitude.toFixed(2);
-      locationFeedback.textContent = 'Approximate coordinates added. Enable weather and save to connect.';
-    }, () => { locationFeedback.textContent = 'Location was not available. You can enter coordinates manually.'; }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 3600000 });
+    try {
+      const location = await getApproximateLocation();
+      latitude.value = location.latitude; longitude.value = location.longitude;
+      if (!weatherLabel.value.trim()) weatherLabel.value = 'Local weather';
+      weatherEnabled.checked = true; syncWeatherFields();
+      locationFeedback.textContent = 'Approximate location added. Save settings to connect.';
+    } catch (failure) { locationFeedback.textContent = failure.message; }
   }), locationFeedback, element('p', 'Weather refreshes at most every 30 minutes while the app is open. Last-known conditions are labelled when stale. Free for personal, non-commercial use.', 'hint'), link('Weather data by Open-Meteo ↗', 'https://open-meteo.com/'));
   function syncWeatherFields() {
     for (const input of [weatherLabel, latitude, longitude]) input.required = weatherEnabled.checked;
@@ -690,6 +684,7 @@ function settings() {
     try { await workerRegistration?.update(); notice(workerRegistration ? 'Update check requested. A banner appears if an update is ready.' : 'Offline installation requires HTTPS or localhost.'); }
     catch { notice('Could not check for updates. Connect to the internet and try again.', true); }
   }, 'text-button'));
+  if (focusWeather === true) weatherEnabled.focus();
 }
 
 function showSetup() {
@@ -738,20 +733,48 @@ function appleWeatherEditor() {
 function renderWeather() {
   const location = store.state.settings.weather;
   const apple = readAppleWeather(browserStorage);
-  $('ambient-conditions').hidden = !apple && !location;
+  const unconfigured = !apple && !location;
+  $('ambient-weather-enable').hidden = !unconfigured;
+  $('ambient-weather-enable').disabled = locatingWeather;
+  $('ambient-weather-settings').hidden = !unconfigured && (!weatherError || Boolean(apple));
   if (apple) {
     const time = new Date(apple.observedAt).toLocaleString('en', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     $('ambient-weather').textContent = `${apple.temperature} °C · ${apple.condition}`;
     $('ambient-weather-time').textContent = `Apple Weather · Last reading ${time}`;
     return;
   }
-  if (!location) return;
+  if (!location) {
+    $('ambient-weather').textContent = 'Local weather';
+    $('ambient-weather-time').textContent = locatingWeather ? 'Waiting for location…' :
+      weatherLocationError || 'Shares approximate location and IP with Open-Meteo.';
+    return;
+  }
   const cached = weatherClient.cached(location);
   if (!cached) { $('ambient-weather').textContent = location.label; $('ambient-weather-time').textContent = weatherError || 'Waiting for weather…'; return; }
   $('ambient-weather').textContent = `${Math.round(cached.temperature)}°C · ${weatherDescription(cached.code)} · ${location.label}`;
   const stale = !navigator.onLine || Boolean(weatherError) || Date.now() - cached.fetchedAt >= 30 * 60000;
   const time = new Date(cached.observedAt).toLocaleString('en', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   $('ambient-weather-time').textContent = `${stale ? 'Last known' : 'Observed'} ${time} · Open-Meteo`;
+}
+
+async function enableLocalWeather() {
+  if (locatingWeather || store.state.settings.weather || readAppleWeather(browserStorage)) return;
+  locatingWeather = true; weatherLocationError = ''; renderWeather();
+  try {
+    const location = await getApproximateLocation();
+    if (!store.state.settings.weather && !readAppleWeather(browserStorage) &&
+        !commit(next => { next.settings.weather ??= { ...location, label: 'Local weather' }; }, '')) {
+      throw new Error($('notice').textContent);
+    }
+    weatherError = '';
+    if (!$('ambient').hidden) $('ambient-return').focus();
+    await refreshWeather();
+  } catch (failure) {
+    weatherLocationError = failure.message;
+    if (!$('ambient').hidden) $('ambient-weather-settings').focus();
+  } finally {
+    locatingWeather = false; renderWeather();
+  }
 }
 async function refreshWeather() {
   const location = store.state.settings.weather;
@@ -770,7 +793,7 @@ function enterAmbient() {
   if (modal.open) return;
   ambientFocus = document.activeElement;
   $('ambient').hidden = false; $('shell').inert = true; $('shell').setAttribute('aria-hidden', 'true');
-  updateAmbientClock(); renderWeather(); $('ambient').focus(); refreshWeather();
+  updateAmbientClock(); renderWeather(); $('ambient-return').focus(); refreshWeather();
 }
 function exitAmbient() {
   $('ambient').hidden = true; $('shell').inert = false; $('shell').removeAttribute('aria-hidden');
@@ -810,21 +833,20 @@ $('calendar-birthdays').addEventListener('click', showBirthdays);
 $('birthday-banner').addEventListener('click', showBirthdays);
 $('note-add').addEventListener('click', () => noteEditor());
 $('quick-note').addEventListener('click', () => noteEditor());
-$('filter-pending').addEventListener('click', () => { filter = 'pending'; activityPage = 0; render(); });
-$('filter-done').addEventListener('click', () => { filter = 'done'; activityPage = 0; render(); });
-$('activity-prev').addEventListener('click', () => { activityPage--; render(); if ($('activity-prev').disabled) $('activity-next').focus(); });
-$('activity-next').addEventListener('click', () => { activityPage++; render(); if ($('activity-next').disabled) $('activity-prev').focus(); });
-mobilePortrait.addEventListener('change', () => { activityPage = 0; render(); });
+$('filter-pending').addEventListener('click', () => { filter = 'pending'; $('content').scrollTop = 0; render(); });
+$('filter-done').addEventListener('click', () => { filter = 'done'; $('content').scrollTop = 0; render(); });
 $('assistant-open').addEventListener('click', showAssistant);
-$('settings-open').addEventListener('click', settings);
+$('settings-open').addEventListener('click', () => settings());
 $('setup-open').addEventListener('click', showSetup);
 $('modal-close').addEventListener('click', closeDialog);
 modal.addEventListener('close', () => { lastInteraction = Date.now(); if (previousFocus?.isConnected) previousFocus.focus(); });
 $('ambient-open').addEventListener('click', enterAmbient);
-$('ambient').addEventListener('click', () => {
+$('ambient-return').addEventListener('click', () => {
   exitAmbient();
   if (view !== 'today') navigate('today');
 });
+$('ambient-weather-enable').addEventListener('click', enableLocalWeather);
+$('ambient-weather-settings').addEventListener('click', () => { exitAmbient(); settings(true); });
 $('ambient').addEventListener('keydown', event => { if (event.key === 'Escape') exitAmbient(); });
 $('timer-pause').addEventListener('click', () => commit(next => {
   if (!next.timer) return;
@@ -863,3 +885,6 @@ tick(); registerOffline(); refreshWeather();
 if (store.state.settings.keepAwake) applyWakeLock();
 setInterval(() => { if (!document.hidden) tick(); }, 1000);
 setInterval(() => { if (!document.hidden) { renderWeather(); refreshWeather(); } }, 30 * 60000);
+setInterval(() => {
+  if (!$('ambient').hidden && weatherError && navigator.onLine) refreshWeather();
+}, 60000);

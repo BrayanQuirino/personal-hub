@@ -8,7 +8,7 @@ Abre la dirección HTTPS publicada en Safari → Compartir → Agregar a pantall
 
 Safari y las instalaciones en pantalla de inicio pueden tener almacenes separados. Usa una sola instalación principal; si cambias de una a otra, exporta y restaura. No hay sincronización en la nube.
 
-En vertical, Today usa la altura visible de Safari (`100dvh` cuando está disponible). Las barras del navegador reducen esa altura frente a la instalación desde la pantalla de inicio. Las actividades de Today se recorren con Previous y Next cuando hay más de una página. Los formularios y el contenido que excede la altura disponible admiten desplazamiento.
+En vertical, Today usa la altura visible de Safari (`100dvh` cuando está disponible). Las barras del navegador reducen esa altura frente a la instalación desde la pantalla de inicio. Las actividades aparecen en dos columnas de cuadros. Si necesitas ver más, desplázate dentro del área central. El menú inferior queda visible.
 
 ## Temporizadores y sonido
 
@@ -83,7 +83,7 @@ Mientras exista una lectura de Apple, Hub le da prioridad y deja de consultar Op
 
 ### Open-Meteo
 
-Inicialmente está apagado. En Settings indica una etiqueta y coordenadas o pulsa Use my approximate location. Ese botón solicita permiso de ubicación al sistema, pero no habilita la consulta por sí mismo. Marca Enable weather y guarda para enviar coordenadas aproximadas a Open-Meteo. No requiere cuenta ni clave; el servicio recibe la IP.
+Inicialmente está apagado. En el modo ambiental puedes pulsar **Use local weather** y aceptar el permiso de ubicación. También puedes usar **Weather settings** para escribir coordenadas o usar tu ubicación aproximada y luego guardar. Open-Meteo recibe la IP y las coordenadas redondeadas. La lectura importada de Apple sigue teniendo prioridad.
 
 La app consulta solo mientras está visible, conserva la última observación y muestra su fecha. Al apagar el clima se cancela la consulta pendiente y se elimina su caché. No hay garantía de datos nuevos sin conexión.
 

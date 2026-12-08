@@ -56,3 +56,13 @@ export async function copyText(textarea) {
   try { await navigator.clipboard.writeText(textarea.value); return true; }
   catch { textarea.focus(); textarea.select(); return false; }
 }
+
+export function getApproximateLocation() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) { reject(new Error('Location is unavailable on this device.')); return; }
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      resolve({ latitude: Number(coords.latitude.toFixed(2)), longitude: Number(coords.longitude.toFixed(2)) });
+    }, () => reject(new Error('Location was not available. Enter it in Weather settings.')),
+    { enableHighAccuracy: false, timeout: 10000, maximumAge: 3600000 });
+  });
+}

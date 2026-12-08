@@ -56,11 +56,6 @@
           <button type="button" id="activity-add" class="secondary">New activity <span aria-hidden="true">+</span></button>
         </div>
         <div class="activity-list" id="activity-list"></div>
-        <nav id="activity-pages" class="activity-pages" aria-label="Activity pages" hidden>
-          <button type="button" id="activity-prev" class="text-button">Previous</button>
-          <span id="activity-page" class="muted" aria-live="polite"></span>
-          <button type="button" id="activity-next" class="text-button">Next</button>
-        </nav>
         <div class="today-shortcuts">
           <button type="button" id="quick-note" class="secondary">Write a note</button>
           <button type="button" id="activities-manage" class="secondary">All activities</button>
@@ -92,15 +87,20 @@
     <footer class="app-footer"><span id="connection-status"><i aria-hidden="true"></i> Saved on this device</span><button type="button" id="setup-open" class="text-button">iPhone setup</button></footer>
   </div>
   <dialog id="modal" aria-labelledby="modal-title"><div class="modal-header"><h2 id="modal-title"></h2><button type="button" id="modal-close" class="icon-button" aria-label="Close dialog">×</button></div><div id="modal-content"></div></dialog>
-  <button type="button" id="ambient" class="ambient" hidden aria-label="Return to Personal Hub">
+  <section id="ambient" class="ambient" hidden aria-label="Ambient display">
     <span class="ambient-readout">
       <span id="ambient-date" class="ambient-date"></span>
       <span id="ambient-time" class="ambient-time"></span>
-      <span id="ambient-conditions" class="ambient-conditions" hidden><span id="ambient-weather" class="ambient-weather"></span><span id="ambient-weather-time" class="hint"></span></span>
+      <span id="ambient-conditions" class="ambient-conditions">
+        <span id="ambient-weather" class="ambient-weather"></span>
+        <span id="ambient-weather-time" class="hint" role="status"></span>
+        <button type="button" id="ambient-weather-enable" class="ambient-action" hidden>Use local weather</button>
+        <button type="button" id="ambient-weather-settings" class="ambient-action" hidden>Weather settings</button>
+      </span>
       <span id="ambient-timer" class="ambient-timer" hidden></span>
     </span>
-    <span class="ambient-return">Back to Today</span>
-  </button>
+    <button type="button" id="ambient-return" class="ambient-return">Back to Today</button>
+  </section>
   <noscript><p class="noscript">Personal Hub needs JavaScript. Enable it in Safari settings and reload.</p></noscript>
 </body>
 </html>
