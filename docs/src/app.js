@@ -1,6 +1,6 @@
-import { CATEGORIES, MAX_REPEAT_DAYS, dayKey, validDay, scheduleOn, rowsForDate, saveActivity, toggleCompletion, toggleArchive,
+import { addBirthdays, addRoutinePlan, birthdayMessages, CATEGORIES, MAX_REPEAT_DAYS, dayKey, validDay, scheduleOn, rowsForDate, saveActivity, toggleCompletion, toggleArchive,
   createTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats, uid } from './domain.js';
-import { MAX_BACKUP_BYTES, decodeBackup, encodeBackup } from './schema.js';
+import { MAX_BACKUP_BYTES, decodeBackup, encodeBackup, parseBirthdayList, parseRoutinePlan } from './schema.js';
 import { createStore, STORAGE_KEY } from './storage.js';
 import { enableAudio, audioReady, playChime, setKeepAwake, shortcutURL, downloadText, copyText } from './platform.js';
 import { clearAppleWeather, createWeatherClient, readAppleWeather, saveAppleWeather, weatherDescription } from './weather.js';
@@ -90,6 +90,10 @@ function render() {
   const state = store.state;
   $('storage-fault').hidden = !store.fault;
   $('storage-fault').textContent = store.fault ?? '';
+  const birthdays = birthdayMessages(state.birthdays);
+  $('birthday-banner').hidden = !birthdays.length;
+  $('birthday-message').textContent = birthdays.length ? `Birthday · ${birthdays[0].name}` : '';
+  $('birthday-more').textContent = birthdays.length > 1 ? `+${birthdays.length - 1}` : 'View';
   $('connection-status').replaceChildren(element('i'), document.createTextNode(store.fault ? 'Storage needs attention' : navigator.onLine ? 'Saved on this device' : 'Offline · saved on this device'));
   $('date-label').textContent = new Date().toLocaleDateString('en', { weekday: 'long', month: 'short', day: 'numeric' });
   const rows = rowsForDate(state, dayKey(), true), done = rows.filter(row => row.done).length;
@@ -239,6 +243,7 @@ function activityDetails(id, date) {
 
 function manageActivities() {
   openDialog('All activities');
+  modalBody.append(button('Import routine plan', importRoutinePlan, 'text-button'));
   if (!store.state.activities.length) { empty(modalBody, 'No activities yet.', 'Your scheduled and archived activities will appear here.', button('New activity', () => activityEditor(), 'primary')); return; }
   modalBody.append(button('+ New activity', () => activityEditor(), 'primary'));
   const filter = choice(modalBody, 'Category', [['', 'All categories'], ...CATEGORIES.map(category => [category, category])], manageCategory);
@@ -273,6 +278,78 @@ function manageActivities() {
   }
   filter.addEventListener('change', applyCategory);
   applyCategory();
+}
+
+function importText(title, instructions, label, maxLength, onImport) {
+  openDialog(title);
+  const form = element('form', undefined, 'stack');
+  form.append(element('p', instructions, 'hint'));
+  const input = field(form, 'Paste text', 'textarea');
+  input.required = true; input.maxLength = maxLength;
+  const error = formError(form);
+  const save = element('button', label, 'primary'); save.type = 'submit';
+  form.append(save); modalBody.append(form);
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    try { onImport(input.value, error); }
+    catch (failure) { error.textContent = failure.message; }
+  });
+}
+
+function importRoutinePlan() {
+  importText('Import routine plan', 'One activity per line: Daily or Mon–Sun | minutes | category | activity name. Existing matching routines are skipped.',
+    'Add routines', 12000, (input, error) => {
+      const plan = parseRoutinePlan(input);
+      let added = 0;
+      if (!commit(next => { added = addRoutinePlan(next, plan); }, '')) { error.textContent = $('notice').textContent; return; }
+      notice(added ? `Added ${added} ${added === 1 ? 'activity' : 'activities'}.` : 'These routines are already in Hub.');
+      manageActivities();
+    });
+}
+
+function importBirthdays() {
+  importText('Import birthdays', 'Paste calendar results from Shortcuts. Each line must contain the event date and name: YYYY-MM-DD | Name.',
+    'Save birthdays', 70000, (input, error) => {
+      const entries = parseBirthdayList(input);
+      if (!commit(next => addBirthdays(next, entries), 'Birthdays saved on this device.')) { error.textContent = $('notice').textContent; return; }
+      showBirthdays();
+    });
+}
+
+function showBirthdays() {
+  openDialog('Birthdays');
+  const messages = birthdayMessages(store.state.birthdays);
+  modalBody.append(button('Import birthdays', importBirthdays, 'primary'));
+  if (!messages.length) modalBody.append(element('p', 'No birthday messages to dismiss.', 'hint'));
+  for (const message of messages) {
+    const item = element('div', undefined, 'manage-item');
+    item.append(element('p', message.name), element('p', message.date, 'hint'));
+    const dismiss = button('Dismiss message', () => {
+      const changed = commit(next => {
+        const current = birthdayMessages(next.birthdays).find(item => item.id === message.id);
+        if (current?.date !== message.date) throw new Error('This birthday message changed in another window.');
+        next.birthdays.find(item => item.id === message.id).dismissedThrough = message.date;
+      }, 'Birthday message dismissed.');
+      if (changed) showBirthdays();
+    }, 'secondary');
+    dismiss.setAttribute('aria-label', `Dismiss birthday message for ${message.name}, ${message.date}`);
+    item.append(dismiss); modalBody.append(item);
+  }
+  if (!store.state.birthdays?.length) return;
+  const saved = element('details');
+  saved.append(element('summary', 'Saved birthdays'));
+  for (const birthday of store.state.birthdays) {
+    const item = element('div', undefined, 'manage-item');
+    const date = formatDate(`2000-${birthday.monthDay}`);
+    const remove = button('Remove birthday', () => {
+      if (!confirm(`Remove ${birthday.name} and their birthday messages from Hub?`)) return;
+      if (commit(next => { next.birthdays = next.birthdays.filter(item => item.id !== birthday.id); }, 'Birthday removed.')) showBirthdays();
+    }, 'text-button');
+    remove.setAttribute('aria-label', `Remove birthday for ${birthday.name}`);
+    item.append(element('p', `${birthday.name} · ${date}`), remove);
+    saved.append(item);
+  }
+  modalBody.append(saved);
 }
 
 function renderTimer() {
@@ -423,6 +500,7 @@ function showAssistant() {
 
 function settings() {
   openDialog('Settings');
+  modalBody.append(button('Birthdays', showBirthdays, 'secondary wide'));
   const config = store.state.settings, form = element('form');
   const ambientDelay = field(form, 'Ambient mode after idle minutes (0 = off)', 'number', config.idleMinutes);
   ambientDelay.min = 0; ambientDelay.max = 60; ambientDelay.step = 1; ambientDelay.required = true;
@@ -626,6 +704,7 @@ async function registerOffline() {
 document.querySelectorAll('[data-view]').forEach(node => node.addEventListener('click', () => navigate(node.dataset.view)));
 $('activity-add').addEventListener('click', () => activityEditor());
 $('activities-manage').addEventListener('click', manageActivities);
+$('birthday-banner').addEventListener('click', showBirthdays);
 $('note-add').addEventListener('click', () => noteEditor());
 $('quick-note').addEventListener('click', () => noteEditor());
 $('filter-pending').addEventListener('click', () => { filter = 'pending'; activityPage = 0; render(); });

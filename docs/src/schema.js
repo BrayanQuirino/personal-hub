@@ -1,4 +1,4 @@
-import { CATEGORIES, MAX_REPEAT_DAYS, validDay } from './domain.js';
+import { birthdayKey, CATEGORIES, MAX_BIRTHDAYS, MAX_REPEAT_DAYS, validDay } from './domain.js';
 
 export const MAX_BACKUP_BYTES = 2500000;
 export function emptyState() {
@@ -16,6 +16,32 @@ function id(value) { return typeof value === 'string' && /^[a-zA-Z0-9-]{1,160}$/
 function list(value, limit) { return Array.isArray(value) && value.length <= limit; }
 function unique(items, key) { return new Set(items.map(key)).size === items.length; }
 function category(value) { return CATEGORIES.includes(value); }
+
+export function parseBirthdayList(input) {
+  if (typeof input !== 'string' || input.length > 70000) throw new Error('The birthday list is too long.');
+  const lines = input.trim().split(/\r?\n/).filter(line => line.trim());
+  if (lines.length < 1 || lines.length > MAX_BIRTHDAYS) throw new Error('Paste between 1 and 500 birthday lines.');
+  return lines.map((line, index) => {
+    const match = /^\s*(\d{4}-\d{2}-\d{2})\s*\|\s*(.*?)\s*$/.exec(line);
+    if (!match || !validDay(match[1]) || !text(match[2], 120)) throw new Error(`Line ${index + 1}: use YYYY-MM-DD | Name.`);
+    return { name: match[2], monthDay: match[1].slice(5) };
+  });
+}
+
+export function parseRoutinePlan(input) {
+  if (typeof input !== 'string' || input.length > 12000) throw new Error('The routine plan is too long.');
+  const lines = input.trim().split(/\r?\n/).filter(line => line.trim());
+  if (lines.length < 1 || lines.length > 50) throw new Error('Paste between 1 and 50 routine lines.');
+  return lines.map((line, index) => {
+    const [day, duration, group, ...titleParts] = line.split('|').map(part => part.trim());
+    const title = titleParts.join(' | '), minutes = Number(duration);
+    if (!/^(daily|sun|mon|tue|wed|thu|fri|sat)$/i.test(day) || !/^\d+$/.test(duration ?? '') ||
+        !number(minutes, 1, 1440) || !category(group) || !text(title, 120)) {
+      throw new Error(`Line ${index + 1}: check the day, minutes, category and name.`);
+    }
+    return { day: day.toLowerCase(), minutes, category: group, title };
+  });
+}
 
 export function parseAppleWeatherReading(input, now = Date.now()) {
   if (typeof input !== 'string' || input.length > 350) throw new Error('Paste the three lines from your weather shortcut.');
@@ -120,9 +146,20 @@ export function validateState(input) {
     requireValue(object(value) && text(value.label, 80) && number(value.latitude, -90, 90) && number(value.longitude, -180, 180), 'weather location.');
     weather = { label: value.label, latitude: value.latitude, longitude: value.longitude };
   }
-  return { app: 'personal-hub', version: 1, revision: input.revision, activities, completions, sessions, notes, timer,
+  const clean = { app: 'personal-hub', version: 1, revision: input.revision, activities, completions, sessions, notes, timer,
     settings: { idleMinutes: settings.idleMinutes, keepAwake: settings.keepAwake, sound: settings.sound,
       timerShortcut: settings.timerShortcut.trim(), reminderShortcut: settings.reminderShortcut.trim(), weather } };
+  if (input.birthdays !== undefined) {
+    requireValue(list(input.birthdays, MAX_BIRTHDAYS), 'birthday list.');
+    clean.birthdays = input.birthdays.map(item => {
+      requireValue(object(item) && id(item.id) && text(item.name, 120) && typeof item.monthDay === 'string' &&
+        validDay(`2000-${item.monthDay}`) && validDay(item.trackingFrom) &&
+        (item.dismissedThrough === null || (validDay(item.dismissedThrough) && item.dismissedThrough >= item.trackingFrom)), 'birthday.');
+      return { id: item.id, name: item.name.trim(), monthDay: item.monthDay, trackingFrom: item.trackingFrom, dismissedThrough: item.dismissedThrough };
+    });
+    requireValue(unique(clean.birthdays, item => item.id) && unique(clean.birthdays, birthdayKey), 'duplicate birthdays.');
+  }
+  return clean;
 }
 
 export function encodeBackup(state, now = new Date()) {

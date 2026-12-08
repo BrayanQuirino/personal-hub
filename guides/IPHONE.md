@@ -44,6 +44,15 @@ Crea **Open Hub**: una acción URL con tu dirección HTTPS final, seguida de Abr
 
 Para un aviso hablado a una hora concreta, crea en Atajos una automatización personal de **Hora del día** con **Leer texto**. Configura las opciones de confirmación que permita iOS 16 y verifica el resultado bloqueando la pantalla. También puedes usar alertas de Recordatorios. No hay un agente de ChatGPT enviando avisos automáticamente.
 
+## Cumpleaños del Calendario del iPhone
+
+1. En Calendario, toca **Calendarios** y activa **Cumpleaños**, que muestra las fechas guardadas en Contactos.
+2. En Atajos, crea **Hub Birthdays**. Añade **Buscar eventos del calendario** y filtra por **Calendario es Cumpleaños** y fecha de inicio dentro de los próximos doce meses. Permite acceso a Calendario si iOS lo solicita.
+3. Añade **Repetir con cada elemento**. Dentro de la repetición, obtén el título y la fecha de inicio del evento. Formatea la fecha con formato personalizado `yyyy-MM-dd` y crea una línea de texto `fecha | título`. Al final, une los resultados con saltos de línea y cópialos al portapapeles.
+4. En tu instalación habitual de Hub, abre **Settings → Birthdays → Import birthdays**. Pega el texto, revisa las líneas y guarda. Puedes escribir una línea manualmente si tu versión de Atajos no presenta el calendario **Cumpleaños** en el filtro.
+
+Hub guarda el nombre y el día del año en el dispositivo. Los nuevos cumpleaños aparecen en un aviso global cuando llega su fecha y la app está abierta o cuando vuelves a abrirla. **Dismiss message** quita solo la ocasión mostrada. **Saved birthdays → Remove birthday** elimina el registro y sus avisos. El 29 de febrero se muestra el 28 en años no bisiestos. Importa de nuevo cuando agregues cumpleaños en iOS. Los cambios y eliminaciones de Calendario no se aplican automáticamente en Hub. Los respaldos de Hub incluyen los cumpleaños y el estado de sus avisos.
+
 ## Pantalla encendida y modo ambiental
 
 La pantalla ambiental se activa con el botón de luna o tras los minutos de inactividad configurados. Muestra reloj, clima opcional y temporizador activo. Toca para regresar. No bloquea iOS ni sustituye la pantalla de bloqueo.

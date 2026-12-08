@@ -1,6 +1,7 @@
 /** Pure domain logic. Dates are local calendar days, never UTC date slices. */
 export const CATEGORIES = ['Personal', 'Learning', 'Work', 'Health', 'Home', 'Projects'];
 export const MAX_REPEAT_DAYS = 365;
+export const MAX_BIRTHDAYS = 500;
 
 export function dayKey(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -20,6 +21,37 @@ export function addDays(key, count) {
 export function validDay(key) {
   return typeof key === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(key) &&
     key >= '2000-01-01' && key <= '2100-12-31' && dayKey(parseDay(key)) === key;
+}
+
+export function addBirthdays(state, entries, today = dayKey()) {
+  const birthdays = state.birthdays ??= [];
+  const keys = new Set(birthdays.map(item => birthdayKey(item)));
+  for (const entry of entries) {
+    const key = birthdayKey(entry);
+    if (keys.has(key)) continue;
+    birthdays.push({ ...entry, id: uid(), trackingFrom: today, dismissedThrough: null });
+    keys.add(key);
+  }
+}
+
+export function birthdayKey(item) {
+  return `${item.monthDay}/${item.name.normalize('NFC').toLowerCase()}`;
+}
+
+export function birthdayMessages(birthdays, today = dayKey()) {
+  const messages = [];
+  for (const birthday of birthdays ?? []) {
+    const first = Math.max(Number(birthday.trackingFrom.slice(0, 4)), Number(birthday.dismissedThrough?.slice(0, 4) ?? 0));
+    const last = Number(today.slice(0, 4));
+    for (let year = first; year <= last; year++) {
+      let date = `${year}-${birthday.monthDay}`;
+      if (birthday.monthDay === '02-29' && !validDay(date)) date = `${year}-02-28`;
+      if (date < birthday.trackingFrom || (birthday.dismissedThrough && date <= birthday.dismissedThrough) || date > today) continue;
+      messages.push({ ...birthday, date });
+      break;
+    }
+  }
+  return messages.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
 }
 
 export function uid() {
@@ -88,6 +120,25 @@ export function saveActivity(state, fields, id, today = dayKey(), now = Date.now
     existing.schedules.push(schedule);
   }
   Object.assign(existing, { title: fields.title, details: fields.details, category: fields.category });
+}
+
+export function addRoutinePlan(state, plan, today = dayKey()) {
+  const weekdays = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  let added = 0;
+  for (const { day, title, category, minutes } of plan) {
+    const frequency = day === 'daily' ? 'daily' : 'weekly';
+    const weekday = weekdays.indexOf(day);
+    const exists = state.activities.some(activity => {
+      const schedule = scheduleOn(activity, today);
+      return activity.title === title && activity.category === category && schedule?.frequency === frequency &&
+        (frequency === 'daily' || parseDay(schedule.startDate).getDay() === weekday);
+    });
+    if (exists) continue;
+    const startDate = frequency === 'daily' ? today : addDays(today, (weekday - parseDay(today).getDay() + 7) % 7);
+    saveActivity(state, { title, category, minutes, details: '', frequency, startDate }, undefined, today);
+    added++;
+  }
+  return added;
 }
 
 export function toggleArchive(state, id, today = dayKey()) {

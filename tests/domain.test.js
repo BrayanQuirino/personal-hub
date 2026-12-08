@@ -1,9 +1,9 @@
 // Prepared for the user's local computer only. No CI or hosted execution.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dayKey, addDays, validDay, saveActivity, isDue, rowsForDate, toggleCompletion,
+import { addBirthdays, addRoutinePlan, birthdayMessages, dayKey, addDays, validDay, saveActivity, isDue, rowsForDate, toggleCompletion,
   toggleArchive, createTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats } from '../docs/src/domain.js';
-import { emptyState, validateState } from '../docs/src/schema.js';
+import { decodeBackup, emptyState, encodeBackup, parseBirthdayList, parseRoutinePlan, validateState } from '../docs/src/schema.js';
 
 const stamp = (date, time = '12:00:00') => new Date(`${date}T${time}`).getTime();
 function fixture(frequency = 'daily', startDate = '2026-12-01') {
@@ -26,6 +26,28 @@ test('weekly scheduling respects the first date and weekday without generating e
   assert.equal(isDue(activity, '2026-12-01'), true);
   assert.equal(isDue(activity, '2026-12-07'), false);
   assert.equal(isDue(activity, '2026-12-08'), true);
+});
+
+test('birthday messages survive date changes, duplicate imports and backup restoration', () => {
+  const state = emptyState();
+  const entry = parseBirthdayList('2026-12-08 | Test contact');
+  addBirthdays(state, entry, '2026-12-07');
+  addBirthdays(state, entry, '2026-12-10');
+  assert.equal(birthdayMessages(state.birthdays, '2026-12-07').length, 0);
+  assert.equal(birthdayMessages(state.birthdays, '2026-12-11')[0].date, '2026-12-08');
+  state.birthdays[0].dismissedThrough = '2026-12-08';
+  const restored = decodeBackup(encodeBackup(state));
+  assert.equal(birthdayMessages(restored.birthdays, '2026-12-11').length, 0);
+  assert.equal(birthdayMessages(restored.birthdays, '2027-12-08')[0].date, '2027-12-08');
+});
+
+test('routine imports keep separate weekdays and skip duplicates', () => {
+  const state = emptyState();
+  const plan = parseRoutinePlan('Mon | 120 | Projects | Focus block\nThu | 120 | Projects | Focus block');
+  assert.equal(addRoutinePlan(state, plan, '2026-12-07'), 2);
+  assert.equal(addRoutinePlan(state, plan, '2026-12-08'), 0);
+  assert.equal(rowsForDate(state, '2026-12-10').length, 1);
+  assert.equal(rowsForDate(state, '2026-12-11').length, 0);
 });
 
 test('an interval follows calendar days across a DST boundary and includes its end date', () => {
