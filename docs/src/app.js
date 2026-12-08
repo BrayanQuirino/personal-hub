@@ -1,5 +1,5 @@
 import { addBirthdays, addDays, addRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, CATEGORIES, installWeeklyRoutine, MAX_REPEAT_DAYS, dayKey, parseDay, validDay, scheduleOn, rowsForDate, saveActivity, toggleCompletion, toggleArchive,
-  applyTimedRoutinePlan, startActivityTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats, uid } from './domain.js';
+  applyTimedRoutinePlan, installMealRoutine, startActivityTimer, timeAtEnd, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats, uid } from './domain.js';
 import { MAX_BACKUP_BYTES, decodeBackup, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan } from './schema.js';
 import { createStore, STORAGE_KEY } from './storage.js';
 import { enableAudio, audioReady, playChime, setKeepAwake, shortcutURL, downloadText, copyText, getApproximateLocation } from './platform.js';
@@ -107,23 +107,29 @@ function render() {
   $('date-label').textContent = date.toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' });
   $('day-prev').disabled = activityDate === '2000-01-01';
   $('day-next').disabled = activityDate === '2100-12-31';
-  const rows = rowsForDate(state, activityDate, isToday), done = rows.filter(row => row.done).length;
+  const rows = rowsForDate(state, activityDate, isToday);
+  const tracked = rows.filter(row => !row.schedule?.protected);
+  const completed = tracked.filter(row => row.done).length;
   if (!rows.length) filter = 'pending';
   $('activity-controls').hidden = !rows.length;
-  const percent = rows.length ? Math.round(done / rows.length * 100) : 0;
-  $('done-count').textContent = done; $('total-count').textContent = ` of ${rows.length}`;
+  const percent = tracked.length ? Math.round(completed / tracked.length * 100) : 0;
+  $('done-count').textContent = completed; $('total-count').textContent = ` of ${tracked.length}`;
   $('daily-progress').value = percent;
   $('filter-pending').setAttribute('aria-pressed', String(filter === 'pending'));
   $('filter-done').setAttribute('aria-pressed', String(filter === 'done'));
   const list = $('activity-list'); list.replaceChildren();
   activeCard = null;
-  const visible = rows.filter(row => row.done === (filter === 'done'));
+  const visible = rows.filter(row => row.schedule?.protected ? filter === 'pending' : row.done === (filter === 'done'));
   if (!visible.length) {
     if (!rows.length && activityDate >= today) list.append(button('New activity +', () => activityEditor(undefined, activityDate), 'primary today-create'));
     else list.append(element('p', filter === 'done' ? 'No completed activities.' : 'No pending activities.', 'muted list-empty'));
   }
   $('activity-add').hidden = filter === 'pending' && !rows.length;
   for (const row of visible) {
+    if (row.schedule?.protected) {
+      list.append(renderProtectedActivity(row));
+      continue;
+    }
     const timer = state.timer;
     if (isToday && timer?.activityId === row.activity.id && timer.occurrenceDate === row.date) {
       list.append(renderActiveActivityCard(row, timer));
@@ -139,12 +145,12 @@ function render() {
     detail.id = `activity-open-${row.activity.id}`;
     if (canStart) detail.setAttribute('aria-label', `Start ${row.activity.title}, ${row.activity.category}, ${row.schedule.minutes} minutes`);
     const meta = element('span', undefined, 'activity-meta');
-    meta.textContent = [row.schedule?.startTime, row.activity.category, row.schedule && `${row.schedule.minutes} min`,
+    meta.textContent = [row.activity.category, row.schedule && `${row.schedule.minutes} min`,
       row.overdue && `Since ${formatDate(row.date)}`].filter(Boolean).join(' · ');
     const copy = element('span', undefined, 'activity-copy');
     copy.append(element('span', row.activity.title, 'activity-name'), meta);
     const arrow = element('span', canStart ? '▷' : '›', 'activity-arrow'); arrow.setAttribute('aria-hidden', 'true');
-    detail.append(copy, arrow);
+    detail.append(renderActivityTime(row), copy, arrow);
     card.append(detail);
     if (isToday) {
       const toggle = button(row.done ? '✓' : '○', () => {
@@ -163,6 +169,23 @@ function render() {
   if (view === 'calendar') renderCalendar();
   renderWeather();
   content.scrollTop = scrollTop;
+}
+
+function renderActivityTime(row) {
+  return element('span', row.schedule?.startTime ?? '—', 'activity-time');
+}
+
+function renderProtectedActivity(row) {
+  const card = element('article', undefined, 'activity-card activity-protected');
+  card.dataset.category = row.activity.category;
+  const detail = button('', () => activityDetails(row.activity.id, row.date), 'activity-detail');
+  const copy = element('span', undefined, 'activity-copy');
+  const end = timeAtEnd(row.schedule.startTime, row.schedule.minutes);
+  copy.append(element('span', row.activity.title, 'activity-name'),
+    element('span', `Until ${end} · ${row.activity.details || 'Reserved time'}`, 'activity-meta'));
+  detail.append(renderActivityTime(row), copy);
+  card.append(detail);
+  return card;
 }
 
 function navigate(next) {
@@ -254,7 +277,9 @@ function renderActiveActivityCard(row, timer) {
     if (stopTimer(timer.id)) ($(`activity-open-${row.activity.id}`) ?? $('filter-pending')).focus({ preventScroll: true });
   }, 'secondary');
   actions.append(pause, stop);
-  card.append(title, clock, actions);
+  const readout = element('div', undefined, 'activity-session-readout');
+  readout.append(title, clock);
+  card.append(renderActivityTime(row), readout, actions);
   activeCard = { clock, pause };
   return card;
 }
@@ -306,7 +331,8 @@ function renderCalendar() {
   for (const row of rows) {
     const entry = element('div', undefined, 'calendar-entry');
     entry.dataset.category = row.activity.category;
-    const details = [row.schedule?.startTime, row.activity.category, row.schedule ? `${row.schedule.minutes} min` : '', row.done ? 'Done' : ''].filter(Boolean);
+    const details = [row.schedule?.startTime, row.schedule?.protected ? 'Reserved time' : row.activity.category,
+      row.schedule ? `${row.schedule.minutes} min` : '', row.done && !row.schedule?.protected ? 'Done' : ''].filter(Boolean);
     entry.append(element('span', row.activity.title), element('span', details.join(' · '), 'muted'));
     agenda.append(entry);
   }
@@ -343,6 +369,7 @@ function activityEditor(id, startDate = dayKey()) {
   const minutes = field(form, 'Minutes per session', 'number', existing?.minutes ?? 15); minutes.required = true; minutes.min = 1; minutes.max = 1440; minutes.step = 1;
   const startTime = field(form, 'Start time (optional)', 'time', existing?.startTime ?? '');
   startTime.step = 60;
+  const protectedTime = check(form, 'Reserve this time without tracking completion', Boolean(existing?.protected));
   function syncScheduleFields() {
     interval.disabled = frequency.value !== 'interval';
     interval.required = !interval.disabled;
@@ -350,9 +377,11 @@ function activityEditor(id, startDate = dayKey()) {
     end.disabled = frequency.value === 'once';
     end.parentElement.hidden = end.disabled;
     end.min = date.value;
+    startTime.required = protectedTime.checked;
   }
   frequency.addEventListener('change', syncScheduleFields);
   date.addEventListener('input', syncScheduleFields);
+  protectedTime.addEventListener('change', syncScheduleFields);
   syncScheduleFields();
   if (activity) form.append(element('p', 'Schedule edits take effect today. Past completion and time records are kept.', 'hint'));
   const error = formError(form), save = element('button', 'Save activity', 'primary wide'); save.type = 'submit';
@@ -364,7 +393,8 @@ function activityEditor(id, startDate = dayKey()) {
     const result = commit(next => {
       if (id && JSON.stringify(next.activities.find(item => item.id === id)) !== original) throw new Error('This activity changed in another window. Copy your edits, then reopen it.');
       saveActivity(next, { title: title.value.trim(), details: details.value.trim(),
-        category: category.value, frequency: frequency.value, startDate: date.value, startTime: startTime.value, minutes: Number(minutes.value),
+        category: category.value, frequency: frequency.value, startDate: date.value, startTime: startTime.value,
+        minutes: Number(minutes.value), protected: protectedTime.checked,
         intervalDays: interval.disabled ? undefined : Number(interval.value), endDate: end.disabled ? undefined : end.value }, id);
     });
     if (result) closeDialog(); else error.textContent = $('notice').textContent;
@@ -380,6 +410,7 @@ function activityDetails(id, date) {
     element('p', scheduleSummary(schedule), 'hint'));
   if (activity.details) modalBody.append(element('p', activity.details, 'dialog-details'));
   modalBody.append(button('Edit activity', () => activityEditor(id), 'secondary'));
+  if (schedule.protected) return;
   const timerName = store.state.settings.timerShortcut, reminderName = store.state.settings.reminderShortcut;
   if (timerName || reminderName) {
     divider(modalBody); modalBody.append(element('h3', 'On your iPhone', 'section-label'));
@@ -702,7 +733,7 @@ function showAssistant() {
   const includeNotes = check(modalBody, 'Include my notes in the draft', false);
   const preview = field(modalBody, 'Text to copy', 'textarea'); preview.classList.add('review-text');
   function draft() {
-    const tasks = rowsForDate(store.state, dayKey(), true).filter(row => !row.done)
+    const tasks = rowsForDate(store.state, dayKey(), true).filter(row => !row.done && !row.schedule?.protected)
       .map(row => `- ${row.activity.title} (${row.schedule.minutes} minutes, ${row.activity.category})`).join('\n');
     preview.value = `Help me plan a realistic day in English. Suggest priorities and a manageable sequence. Ask if important context is missing.\n\nPending activities:\n${tasks || '(none)'}${includeNotes.checked ? `\n\nNotes:\n${store.state.notes.map(note => `- ${note.text}`).join('\n') || '(none)'}` : ''}`;
   }
@@ -805,6 +836,7 @@ function settings() {
       if (data.timer) pauseTimer(data.timer);
       if (store.state.weeklyRoutineInstalled) data.weeklyRoutineInstalled = true;
       if (store.state.dailyBasicsInstalled) data.dailyBasicsInstalled = true;
+      if (store.state.mealRoutineInstalled) data.mealRoutineInstalled = true;
       // Importing a file must not silently grant location sharing or audio/screen permissions.
       data.settings.weather = null; data.settings.weatherDisabled = true; data.settings.keepAwake = false; data.settings.sound = false;
       store.replace(data); weatherClient.clear(); weatherError = '';
@@ -1002,9 +1034,11 @@ document.addEventListener('visibilitychange', () => {
   else { lastInteraction = Date.now(); tick(); render(); applyWakeLock(); refreshWeather(); }
 });
 
-if (!store.fault && (!store.state.weeklyRoutineInstalled || !store.state.dailyBasicsInstalled)) {
+if (!store.fault && (!store.state.weeklyRoutineInstalled || !store.state.dailyBasicsInstalled || !store.state.mealRoutineInstalled)) {
   let added = 0;
-  if (commit(next => { added = installWeeklyRoutine(next); }, '') && added) notice('Your weekly routine is ready in All activities.');
+  if (commit(next => { added = installWeeklyRoutine(next) + installMealRoutine(next); }, '') && added) {
+    notice('Your routine is ready in All activities.');
+  }
 } else render();
 openPreparedRoutine();
 tick(); registerOffline(); refreshWeather();

@@ -206,3 +206,110 @@
 }
 
 @media (max-width:340px){.calendar-grid{margin-inline:-9px}}
+
+:root{
+  --bg:#10141e;
+  --surface:#181f2d;
+  --surface-2:#222c3e;
+  --line:#354159;
+  --text:#f4f7fd;
+  --muted:#b5c4d9;
+  --accent:#6af5d6;
+  --accent-ink:#09251f;
+  --numbers:ui-monospace,"SFMono-Regular",Menlo,monospace;
+  --time-rail:3.5rem;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+.app-shell{max-width:800px;background:radial-gradient(ellipse at 18% 0%,#1b2b47,transparent 48%),var(--bg)}
+.app-header{min-height:59px;height:auto;padding-top:env(safe-area-inset-top)}
+.brand{font-size:16px;letter-spacing:-.25px}
+.brand-mark{border-radius:10px;background:var(--accent);color:var(--accent-ink);font-size:13px;letter-spacing:-.6px;padding:0}
+.icon-button,.secondary{
+  border-color:var(--line);
+  background:linear-gradient(165deg,#ffffff0a,transparent),var(--surface-2);
+  box-shadow:inset 0 1px #ffffff0c;
+}
+.icon-button{font-size:26px}
+.primary{background:var(--accent);color:var(--accent-ink);box-shadow:0 2px 8px #020b1350}
+.primary:active,.secondary:active,.icon-button:active{filter:brightness(1.15)}
+.today-title{font-size:clamp(29px,8vw,40px);font-weight:700;letter-spacing:-.045em}
+.day-navigation{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding:7px 0 0;margin-bottom:11px}
+.day-heading{text-align:left;min-width:0}
+.day-heading .muted{font-size:14px;margin-bottom:1px}
+.day-arrows{display:flex;gap:6px;flex:none}
+.day-arrows .icon-button{border-radius:12px}
+.progress-card{
+  display:grid;grid-template-columns:1fr;gap:7px;padding:10px 12px;margin-bottom:10px;
+  border:1px solid var(--line);border-radius:14px;background:linear-gradient(125deg,#223550,var(--surface) 65%);
+}
+.progress-summary{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.progress-number{color:var(--text);white-space:nowrap;font-variant-numeric:tabular-nums}
+.progress-number strong{font-family:var(--numbers);font-size:21px;line-height:1;font-weight:650;margin-right:2px;color:var(--accent)}
+.progress-card progress{height:5px;background:#354761}
+.progress-card progress::-webkit-progress-bar{background:#354761}
+.activity-controls{gap:8px;margin-bottom:9px}
+.activity-controls .segmented{background:var(--surface);border-color:var(--line);padding:2px}
+.activity-controls .segmented button{min-height:44px;padding:4px 10px;font-size:13px}
+.activity-controls .segmented button[aria-pressed=true]{background:var(--surface-2);color:var(--text)}
+#activity-add{min-height:44px;font-size:13px}
+.activity-list{grid-template-columns:minmax(0,1fr);gap:7px;padding:3px 2px}
+.activity-card{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;aspect-ratio:auto;min-height:66px;
+  gap:0;padding:0;border:1px solid var(--line);border-inline-start:3px solid var(--activity-tone);
+  border-radius:13px;background:var(--surface);background:linear-gradient(95deg,color-mix(in srgb,var(--activity-tone) 14%,var(--surface)),var(--surface) 60%);
+}
+.activity-card .activity-detail{
+  display:grid;grid-template-columns:var(--time-rail) minmax(0,1fr) auto;align-items:center;gap:7px;
+  height:auto;min-height:64px;padding:8px 10px;
+  border:0;border-radius:10px;background:transparent;box-shadow:none;color:var(--text);
+}
+.activity-card .activity-detail:active{background:#ffffff0b;transform:none}
+.activity-card .activity-copy{gap:3px}
+.activity-card .activity-name{font-size:17px;line-height:1.17;font-weight:650;letter-spacing:-.015em}
+.activity-time{font:550 15px/1.2 var(--numbers);font-variant-numeric:tabular-nums;color:var(--activity-tone,var(--accent))}
+.activity-card .activity-meta{font-size:12px;color:var(--muted);margin:0;line-height:1.3}
+.activity-card .activity-arrow{align-self:center;color:var(--activity-tone);font-size:20px}
+.activity-complete{
+  position:static;width:44px;height:44px;margin-right:7px;background:var(--surface-2);
+  border-color:var(--line);color:var(--text);font-size:21px;
+}
+.activity-card.is-done .activity-complete{color:var(--accent)}
+.activity-protected{border-inline-start-style:dashed}
+.activity-protected .activity-detail{grid-template-columns:var(--time-rail) minmax(0,1fr)}
+.activity-card-active{
+  grid-template-columns:var(--time-rail) minmax(0,1fr) auto;grid-template-rows:auto;gap:7px;padding:8px 9px;
+  background:var(--surface-2);background:linear-gradient(105deg,color-mix(in srgb,var(--activity-tone) 24%,var(--surface)),var(--surface-2));
+}
+.activity-session-readout{display:grid;gap:3px;min-width:0}
+.activity-card-active .activity-name{font-size:14px}
+.activity-session-clock{font:650 clamp(18px,5vw,26px)/1 var(--numbers);font-variant-numeric:tabular-nums}
+.activity-session-actions button{min-width:48px;padding:4px;background:var(--surface-2)}
+.activity-session-actions button:last-child{background:var(--activity-tone);color:#141426;border-color:transparent}
+.today-shortcuts button{min-height:48px;margin:0}
+.top-nav{gap:3px;background:var(--bg);padding:4px 0;margin-bottom:0}
+.top-nav button{min-height:44px;border-radius:10px;border-bottom:0;font-size:13px;font-weight:600}
+.top-nav .assistant-nav{color:var(--muted)}
+.top-nav button[aria-current=page]{background:var(--surface-2);color:var(--accent)}
+#insights-content>.form-grid{margin-top:9px}
+.metric-grid{margin-top:8px}
+.metric,.chart-card,.note-card,.calendar-entry,dialog{background:var(--surface);border-color:var(--line)}
+.metric strong{font:650 clamp(17px,5vw,27px)/1.2 var(--numbers);color:var(--accent)}
+.metric span{font-size:11px}
+.chart-card{margin-top:10px}
+.chart-card h3{font-size:17px}
+.chart{background:repeating-linear-gradient(0deg,transparent 0 calc(25% - 1px),#8fa8c92b calc(25% - 1px) 25%)}
+.chart-card:nth-of-type(even) .chart-bar span{background:#84b3ff}
+.calendar-day[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+.calendar-day[aria-current=date]{border-color:var(--accent)}
+.ambient-timer{background:linear-gradient(150deg,#1b2848c7,#0c1429df);border-color:#94b8e063}
+#ambient-countdown{font-family:var(--numbers)}
+@media (max-width:600px) and (orientation:portrait){
+  .app-header{padding-top:0}
+  #activities-manage{margin-left:0;font-size:14px}
+}
+@media (max-width:345px){
+  :root{--time-rail:3.15rem}
+  .activity-card .activity-detail{padding-inline:8px;gap:5px}
+  .activity-card .activity-name{font-size:16px}
+  .activity-card-active .activity-name{font-size:13px}
+}

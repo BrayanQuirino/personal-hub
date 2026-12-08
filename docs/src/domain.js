@@ -124,6 +124,7 @@ export function saveActivity(state, fields, id, today = dayKey(), now = Date.now
   const existing = state.activities.find(activity => activity.id === id);
   const schedule = { from: today, startDate: fields.startDate, frequency: fields.frequency, minutes: fields.minutes };
   if (fields.startTime) schedule.startTime = fields.startTime;
+  if (fields.protected) schedule.protected = true;
   if (fields.frequency === 'interval') schedule.intervalDays = fields.intervalDays;
   if (fields.frequency !== 'once' && fields.endDate) schedule.endDate = fields.endDate;
   if (!existing) {
@@ -133,7 +134,7 @@ export function saveActivity(state, fields, id, today = dayKey(), now = Date.now
   }
   // Preserve old calendar expectations. Only schedule changes create a new revision.
   const prior = scheduleOn(existing, today);
-  const changed = !prior || ['startDate', 'startTime', 'frequency', 'minutes', 'intervalDays', 'endDate'].some(key => prior[key] !== schedule[key]);
+  const changed = !prior || ['startDate', 'startTime', 'frequency', 'minutes', 'intervalDays', 'endDate', 'protected'].some(key => prior[key] !== schedule[key]);
   if (changed) {
     existing.schedules = existing.schedules.filter(item => item.from < today);
     existing.schedules.push(schedule);
@@ -223,6 +224,35 @@ export function installWeeklyRoutine(state, today = dayKey()) {
   return added;
 }
 
+export function installMealRoutine(state, today = dayKey()) {
+  if (state.mealRoutineInstalled) return 0;
+  let added = 0;
+  const defaults = [
+    { title: 'Breakfast', startTime: '11:00', minutes: 60, protected: true },
+    { title: 'Cook', startTime: '13:05', minutes: 35 },
+    { title: 'Lunch', startTime: '14:00', minutes: 60, protected: true },
+    { title: 'Dinner', startTime: '19:00', minutes: 60, protected: true, details: 'Optional meal window' }
+  ];
+  for (const item of defaults) {
+    const existing = state.activities.find(activity => activity.category === 'Home' &&
+      activity.title.toLowerCase() === item.title.toLowerCase());
+    const prior = existing && scheduleOn(existing, today);
+    if (existing && (!prior || prior.startTime || existing.archivedOn)) continue;
+    saveActivity(state, { frequency: 'daily', startDate: today, ...prior,
+      title: existing?.title ?? item.title, category: 'Home', details: existing?.details ?? item.details ?? '',
+      minutes: prior?.minutes ?? item.minutes, startTime: item.startTime, protected: prior?.protected ?? item.protected }, existing?.id, today);
+    if (!existing) added++;
+  }
+  state.mealRoutineInstalled = true;
+  return added;
+}
+
+export function timeAtEnd(startTime, minutes) {
+  const [hours, mins] = startTime.split(':').map(Number);
+  const end = (hours * 60 + mins + minutes) % 1440;
+  return `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`;
+}
+
 export function toggleArchive(state, id, today = dayKey()) {
   const activity = state.activities.find(item => item.id === id);
   if (!activity) throw new Error('Activity no longer exists.');
@@ -260,7 +290,7 @@ export function createTimer(activity, occurrenceDate, minutes, now = Date.now())
 
 export function startActivityTimer(state, activityId, date, today = dayKey(), now = Date.now()) {
   const row = rowsForDate(state, today, true).find(item => item.activity.id === activityId && item.date === date);
-  if (!row?.schedule?.minutes || row.done) throw new Error('This activity is no longer available to start.');
+  if (!row?.schedule?.minutes || row.schedule.protected || row.done) throw new Error('This activity is no longer available to start.');
   const timer = state.timer;
   if (timer?.activityId === activityId && timer.occurrenceDate === date && elapsedMs(timer, now) < timer.targetMs) {
     resumeTimer(timer, now);
@@ -333,7 +363,7 @@ export function periodStats(state, period, selectedDate, today = dayKey()) {
   let due = 0, done = 0;
   const completionIndex = new Map(state.completions.map(item => [`${item.activityId}/${item.date}`, item]));
   for (let date = start; date <= end; date = addDays(date, 1)) {
-    const rows = rowsForDate(state, date, false, completionIndex);
+    const rows = rowsForDate(state, date, false, completionIndex).filter(row => !row.schedule?.protected);
     const completedCount = rows.filter(row => row.done).length;
     const index = period === 'year' ? Number(date.slice(5, 7)) - 1 : Number(date.slice(8)) - 1;
     buckets[index].due += rows.length;

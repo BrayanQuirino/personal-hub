@@ -120,6 +120,10 @@ export function validateState(input) {
         requireValue(validStartTime(schedule.startTime), 'activity start time.');
         result.startTime = schedule.startTime;
       }
+      if (schedule.protected !== undefined) {
+        requireValue(typeof schedule.protected === 'boolean' && (!schedule.protected || validStartTime(schedule.startTime)), 'protected time.');
+        if (schedule.protected) result.protected = true;
+      }
       if (schedule.frequency === 'interval') {
         requireValue(Number.isInteger(schedule.intervalDays) && number(schedule.intervalDays, 2, MAX_REPEAT_DAYS), 'repeat interval.');
         result.intervalDays = schedule.intervalDays;
@@ -210,7 +214,7 @@ export function validateState(input) {
     });
     requireValue(unique(clean.birthdays, item => item.id) && unique(clean.birthdays, birthdayKey), 'duplicate birthdays.');
   }
-  for (const marker of ['weeklyRoutineInstalled', 'dailyBasicsInstalled']) {
+  for (const marker of ['weeklyRoutineInstalled', 'dailyBasicsInstalled', 'mealRoutineInstalled']) {
     if (input[marker] === undefined) continue;
     requireValue(typeof input[marker] === 'boolean', 'routine installation marker.');
     clean[marker] = input[marker];

@@ -1,7 +1,7 @@
 // Prepared for the user's local computer only. No CI or hosted execution.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addBirthdays, addRoutinePlan, applyTimedRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, dayKey, addDays, installWeeklyRoutine, startActivityTimer, validDay, saveActivity, isDue, rowsForDate, toggleCompletion,
+import { addBirthdays, addRoutinePlan, applyTimedRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, dayKey, addDays, installMealRoutine, installWeeklyRoutine, startActivityTimer, timeAtEnd, validDay, saveActivity, isDue, rowsForDate, toggleCompletion,
   toggleArchive, createTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats } from '../docs/src/domain.js';
 import { decodeBackup, emptyState, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan, validateState } from '../docs/src/schema.js';
 
@@ -111,6 +111,23 @@ test('installing the daily additions on an existing routine adds only walking an
   const rows = rowsForDate(state, '2026-12-08');
   assert.deepEqual(rows.map(row => [row.activity.title, row.schedule.minutes]), [['Go for a walk', 25], ['Read', 15]]);
   assert.equal(installWeeklyRoutine(validateState(state), '2026-12-08'), 0);
+});
+
+test('meal windows appear on the agenda without counting toward activity progress', () => {
+  const state = emptyState(), today = '2026-12-07';
+  addRoutinePlan(state, parseRoutinePlan('Daily | 35 | Home | Cook'), today);
+  const [original] = state.activities;
+  assert.equal(installMealRoutine(state, today), 3);
+  const restored = decodeBackup(encodeBackup(state));
+  assert.equal(installMealRoutine(restored, today), 0);
+  const rows = rowsForDate(restored, today);
+  assert.deepEqual(rows.map(row => [row.activity.title, row.schedule.startTime]), [
+    ['Breakfast', '11:00'], ['Cook', '13:05'], ['Lunch', '14:00'], ['Dinner', '19:00']
+  ]);
+  assert.equal(rows[1].activity.id, original.id);
+  assert.equal(periodStats(restored, 'month', '2026-12-01', today).due, 1);
+  assert.throws(() => startActivityTimer(restored, rows[0].activity.id, today, today, stamp(today)), /no longer available/);
+  assert.equal(timeAtEnd('23:40', 45), '00:25');
 });
 
 test('Apple Contacts exports retain only names and full or yearless birthday dates', () => {

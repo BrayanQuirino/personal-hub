@@ -10,7 +10,9 @@ Safari y las instalaciones en pantalla de inicio pueden tener almacenes separado
 
 Un enlace de plan de Personal Hub permite revisar y añadir varias rutinas a la vez con **Add routines**. Si Safari abre el enlace en una instalación distinta de la que usas, copia el enlace y pégalo en **All activities → Import routine plan** desde tu icono habitual. Los nombres del plan viajan en el fragmento del enlace y el sitio los procesa en el dispositivo.
 
-En vertical, Today usa la altura visible de Safari (`100dvh` cuando está disponible). Las barras del navegador reducen esa altura frente a la instalación desde la pantalla de inicio. Las actividades aparecen en dos columnas de cuadros. Si necesitas ver más, desplázate dentro del área central. El menú inferior queda visible.
+En vertical, Today usa la altura visible de Safari (`100dvh` cuando está disponible). Las barras del navegador reducen esa altura frente a la instalación desde la pantalla de inicio. Las actividades aparecen en una lista por hora y el menú inferior queda visible al desplazar el área central.
+
+**Breakfast**, **Lunch** y **Dinner** son espacios reservados en Today y Calendar. Se pueden editar desde **All activities** y quedan fuera del cálculo de avance. **Cook** es una actividad con temporizador de 35 minutos. La cena queda indicada como opcional.
 
 Usa las flechas junto a la fecha para revisar la agenda de otros días. Toca **Today** en el menú inferior para volver al día actual. Al tocar una actividad pendiente de hoy, Hub muestra 3, 2, 1 y abre el modo ambiental al iniciar la cuenta regresiva. Si hay otra sesión corriendo, Hub guarda su tiempo medido antes de iniciar la nueva. Puedes editar los minutos y la hora de inicio desde **All activities → Edit**.
 
