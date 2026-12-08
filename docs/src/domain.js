@@ -77,6 +77,36 @@ export function uid() {
     `hub-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
 }
 
+export function initializeChecklists(state) {
+  state.lists ??= ['Groceries', 'To-do'].map(title => ({ id: uid(), title, items: [] }));
+}
+
+export function saveChecklist(state, title, id) {
+  initializeChecklists(state);
+  if (!id) {
+    const created = { id: uid(), title, items: [] };
+    state.lists.push(created);
+    return created.id;
+  }
+  const list = state.lists.find(item => item.id === id);
+  if (!list) throw new Error('This list is no longer available.');
+  list.title = title;
+  return list.id;
+}
+
+export function saveChecklistItem(state, listId, patch, id) {
+  const list = state.lists?.find(item => item.id === listId);
+  if (!list) throw new Error('This list is no longer available.');
+  if (!id) {
+    list.items.push({ id: uid(), text: patch.text, checked: false });
+    return;
+  }
+  const item = list.items.find(entry => entry.id === id);
+  if (!item) throw new Error('This item is no longer available.');
+  if (patch.text !== undefined) item.text = patch.text;
+  if (patch.checked !== undefined) item.checked = patch.checked;
+}
+
 export function scheduleOn(activity, date) {
   for (let index = activity.schedules.length - 1; index >= 0; index--) {
     if (activity.schedules[index].from <= date) return activity.schedules[index];

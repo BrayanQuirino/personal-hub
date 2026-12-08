@@ -253,44 +253,49 @@
 #activity-add{min-height:44px;font-size:13px}
 .activity-list{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:3px 2px}
 .activity-card{
+  --tile-ink:#fff;
+  --tile-button:#11172863;
+  --tile-pad:11px;
+  --tile-target:44px;
   display:block;aspect-ratio:1;min-height:0;gap:0;padding:0;
-  border:1px solid var(--line);border-radius:16px;
-  background:var(--activity-fill,var(--surface));
-  background:radial-gradient(ellipse at 15% 28%,color-mix(in srgb,var(--activity-tone) 22%,transparent),transparent 70%),
-    linear-gradient(155deg,var(--activity-fill),var(--surface) 92%);
-  box-shadow:inset 0 1px #ffffff20,0 3px 10px #070b145c;
+  border:1px solid #ffffff19;border-radius:16px;
+  background:var(--activity-fill,var(--surface));color:var(--tile-ink);
 }
+.activity-card[data-art="walk"]{--activity-fill:#075b50}
+.activity-card[data-art="book"]{--activity-fill:#582466}
+.activity-card[data-art="meal"]{--activity-fill:#f3b530;--tile-ink:#251804;--tile-button:#fff2}
+.activity-card[data-art="cook"]{--activity-fill:#bd3d25}
 .activity-card .activity-detail{
   display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;
-  align-items:start;gap:4px;height:100%;min-height:0;padding:11px;
-  border:0;border-radius:15px;background:transparent;box-shadow:none;color:var(--text);
+  align-items:start;gap:3px;height:100%;min-height:0;padding:var(--tile-pad);
+  border:0;border-radius:15px;background:transparent;box-shadow:none;color:var(--tile-ink);
 }
 .activity-card .activity-detail:active{background:#ffffff0b;transform:none}
 .activity-card .activity-copy{gap:3px}
+.activity-card.has-play .activity-copy{padding-right:36px}
 .activity-card .activity-name{font-size:17px;line-height:1.17;font-weight:650;letter-spacing:-.015em}
-.activity-time{font:550 15px/1.2 var(--numbers);font-variant-numeric:tabular-nums;color:var(--activity-tone,var(--accent))}
-.activity-card .activity-meta{font-size:12px;color:#e2e8f4;margin:0;line-height:1.3;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.activity-illustration{display:flex;align-self:center;align-items:center;justify-content:space-between;gap:8px;color:var(--activity-tone)}
-.activity-pictogram{
-  display:grid;place-items:center;width:42px;height:42px;border-radius:12px;
-  background:#10172555;border:1px solid #ffffff35;box-shadow:inset 0 1px #ffffff16;
+.activity-time{font:700 17px/1.15 var(--numbers);font-variant-numeric:tabular-nums;color:var(--tile-ink)}
+.activity-card .activity-meta{font-size:12px;color:var(--tile-ink);opacity:.9;margin:0;line-height:1.3;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.activity-illustration{
+  position:relative;align-self:stretch;min-height:0;overflow:hidden;
 }
-.activity-pictogram svg{width:25px;height:25px}
-.activity-card .activity-arrow{display:grid;place-items:center;color:var(--text)}
-.activity-arrow svg,.activity-complete svg{width:17px;height:17px}
-.activity-complete{
-  position:absolute;top:4px;right:4px;width:44px;height:44px;margin:0;background:#10172577;
-  border:1px solid #ffffff3d;color:var(--text);
+.activity-art{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain}
+.activity-play,.activity-complete{
+  position:absolute;right:5px;display:grid;place-items:center;
+  width:var(--tile-target);height:var(--tile-target);margin:0;padding:0;border-radius:50%;
+  border:1px solid #ffffff4f;background:var(--tile-button);color:var(--tile-ink);
 }
+.activity-complete{top:5px}
+.activity-play{bottom:5px}
+.activity-play svg,.activity-complete svg{width:18px;height:18px}
+.activity-play svg{fill:currentColor;stroke:none}
 .activity-card.is-done .activity-complete{color:var(--accent);background:var(--surface-2)}
-.activity-protected{border-style:dashed;border-color:color-mix(in srgb,var(--activity-tone) 62%,var(--line))}
 .activity-card-active{
   display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;gap:5px;padding:8px 9px;
   border-color:var(--activity-tone);
 }
 .activity-session-heading{display:flex;align-items:center;justify-content:space-between;gap:6px}
-.activity-session-heading .activity-pictogram{width:26px;height:26px;border-radius:8px}
-.activity-session-heading svg{width:16px;height:16px}
+.activity-session-heading .activity-illustration{width:36px;height:26px}
 .activity-session-readout{display:grid;gap:3px;min-width:0}
 .activity-card-active .activity-name{font-size:14px}
 .activity-session-clock{font:650 clamp(18px,5vw,26px)/1 var(--numbers);font-variant-numeric:tabular-nums}
@@ -298,7 +303,8 @@
 .activity-session-actions button:last-child{background:var(--activity-tone);color:#141426;border-color:transparent}
 .today-shortcuts button{min-height:48px;margin:0}
 .top-nav{gap:3px;background:var(--bg);padding:4px 0;margin-bottom:0}
-.top-nav button{min-height:44px;border-radius:10px;border-bottom:0;font-size:13px;font-weight:600}
+.top-nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:48px;padding:3px 0;border-radius:10px;border-bottom:0;font-size:11px;font-weight:600}
+.top-nav button svg{width:18px;height:18px}
 .top-nav .assistant-nav{color:var(--muted)}
 .top-nav button[aria-current=page]{background:var(--surface-2);color:var(--accent)}
 #insights-content>.form-grid{margin-top:9px}
@@ -312,6 +318,27 @@
 .chart-card:nth-of-type(even) .chart-bar span{background:#84b3ff}
 .calendar-day[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
 .calendar-day[aria-current=date]{border-color:var(--accent)}
+.checklists{display:grid;gap:10px;margin:12px 0}
+.checklist-card{--list-accent:var(--accent);margin:0;padding:4px 10px 5px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+.checklist-card.is-groceries{--list-accent:#ffc45b}
+.checklist-summary{display:grid;grid-template-columns:38px minmax(0,1fr) 20px;align-items:center;gap:8px;min-height:60px;padding:7px 4px;color:var(--text);list-style:none}
+.checklist-summary::-webkit-details-marker{display:none}
+.checklist-mark{display:grid;place-items:center;width:36px;height:36px;color:var(--list-accent);background:var(--surface-2);border-radius:10px}
+.checklist-heading{display:grid;gap:2px;overflow-wrap:anywhere}
+.checklist-heading strong{font-size:17px}
+.checklist-summary>svg{width:17px;height:17px;color:var(--muted)}
+.checklist-card[open] .checklist-summary>svg{transform:rotate(90deg)}
+.checklist-item{display:flex;align-items:center;gap:6px;border-top:1px solid var(--line);min-height:49px}
+.checklist-toggle{display:flex;align-items:center;gap:10px;flex:1;min-width:0;min-height:44px;padding:4px;font-size:15px;overflow-wrap:anywhere}
+.checklist-toggle input{accent-color:var(--list-accent)}
+.checklist-toggle input:checked+span{text-decoration:line-through;color:var(--muted)}
+.checklist-item .icon-button{background:none;box-shadow:none;border-color:transparent}
+.checklist-item .icon-button svg{width:16px;height:16px}
+.checklist-add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;margin:9px 0 0}
+.checklist-add .field{margin:0}
+.checklist-add input{min-height:44px;padding:6px 9px}
+.checklist-add button{padding-inline:11px;background:var(--list-accent)}
+.checklist-settings{min-height:44px}
 .ambient-timer{background:linear-gradient(150deg,#1b2848c7,#0c1429df);border-color:#94b8e063}
 #ambient-countdown{font-family:var(--numbers)}
 @media (max-width:600px) and (orientation:portrait){
@@ -320,8 +347,8 @@
 }
 @media (max-width:650px){.activity-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}
 @media (max-width:345px){
-  .activity-card .activity-detail{padding:8px;gap:3px}
+  .activity-card{--tile-pad:8px}
+  .activity-card.has-play .activity-copy{padding-right:38px}
   .activity-card .activity-name{font-size:16px}
   .activity-card-active .activity-name{font-size:13px}
-  .activity-pictogram{width:36px;height:36px}
 }

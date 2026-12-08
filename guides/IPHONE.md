@@ -12,6 +12,10 @@ Un enlace de plan de Personal Hub permite revisar y añadir varias rutinas a la 
 
 En vertical, Today usa la altura visible de Safari (`100dvh` cuando está disponible). Las barras del navegador reducen esa altura frente a la instalación desde la pantalla de inicio. Las actividades aparecen en cuadros ordenados por hora, con iconos por actividad o categoría. El menú inferior queda visible al desplazar el área central.
 
+Para iniciar una actividad, toca su cuadro o el círculo **Play** de la esquina inferior derecha. El círculo superior marca la actividad como completada. Las ilustraciones se incluyen en la caché offline.
+
+En **Lists** puedes crear listas, añadir y editar elementos y marcarlos como hechos. Las listas y su avance se guardan en el dispositivo y se incluyen en el respaldo JSON. Si había notas en una versión anterior, están en **Lists → Saved notes**.
+
 **Breakfast**, **Lunch** y **Dinner** son espacios reservados en Today y Calendar. Se pueden editar desde **All activities** y quedan fuera del cálculo de avance. **Cook** es una actividad con temporizador de 35 minutos. La cena queda indicada como opcional.
 
 Usa las flechas junto a la fecha para revisar la agenda de otros días. Toca **Today** en el menú inferior para volver al día actual. Al tocar una actividad pendiente de hoy, Hub muestra 3, 2, 1 y abre el modo ambiental al iniciar la cuenta regresiva. Si hay otra sesión corriendo, Hub guarda su tiempo medido antes de iniciar la nueva. Puedes editar los minutos y la hora de inicio desde **All activities → Edit**.

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyState, validateState, encodeBackup, decodeBackup, MAX_BACKUP_BYTES } from '../docs/src/schema.js';
 import { createStore, STORAGE_KEY } from '../docs/src/storage.js';
-import { saveActivity, createTimer } from '../docs/src/domain.js';
+import { initializeChecklists, saveActivity, createTimer, saveChecklist, saveChecklistItem } from '../docs/src/domain.js';
 
 const now = new Date('2026-12-07T12:00:00').getTime();
 function populated() {
@@ -21,6 +21,18 @@ function memoryStorage(raw = null) {
 test('backup round-trip preserves activities, notes and a running timer as data', () => {
   const state = populated();
   assert.deepEqual(decodeBackup(encodeBackup(state)), state);
+});
+
+test('checked lists survive a backup alongside notes from the previous version', () => {
+  const state = populated();
+  initializeChecklists(state);
+  const id = saveChecklist(state, 'Book list');
+  saveChecklistItem(state, id, { text: 'Find the guide' });
+  const checklist = state.lists.find(list => list.id === id);
+  saveChecklistItem(state, id, { checked: true }, checklist.items[0].id);
+  const restored = decodeBackup(encodeBackup(state));
+  assert.deepEqual(restored.lists, state.lists);
+  assert.deepEqual(restored.notes, state.notes);
 });
 
 test('version 1 backups preserve custom recurrence and reject invalid intervals or dates', () => {

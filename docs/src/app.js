@@ -1,10 +1,10 @@
 import { addBirthdays, addDays, addRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, CATEGORIES, installWeeklyRoutine, MAX_REPEAT_DAYS, dayKey, parseDay, validDay, scheduleOn, rowsForDate, saveActivity, toggleCompletion, toggleArchive,
-  applyTimedRoutinePlan, installMealRoutine, startActivityTimer, timeAtEnd, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats, uid } from './domain.js';
+  applyTimedRoutinePlan, initializeChecklists, saveChecklist, saveChecklistItem, installMealRoutine, startActivityTimer, timeAtEnd, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats, uid } from './domain.js';
 import { MAX_BACKUP_BYTES, decodeBackup, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan } from './schema.js';
 import { createStore, STORAGE_KEY } from './storage.js';
 import { enableAudio, audioReady, playChime, setKeepAwake, shortcutURL, downloadText, copyText, getApproximateLocation } from './platform.js';
 import { clearAppleWeather, createWeatherClient, DEFAULT_WEATHER_LOCATION, readAppleWeather, saveAppleWeather, weatherDescription } from './weather.js';
-import { activityIcon, icon } from './activity-icons.js';
+import { activityArt, icon } from './activity-icons.js';
 
 const $ = id => document.getElementById(id);
 // Access storage lazily: even reading window.localStorage may throw in restricted browsers.
@@ -25,6 +25,8 @@ let period = 'month', periodDate = dayKey().slice(0, 7), wakeStatus = 'Not activ
 let workerRegistration = null, refreshRequested = false, processingTimer = false, failedTimerId = null;
 let countIn = null;
 let activeCard = null, ambientHandoffTimeout = null;
+const openLists = new Set();
+let listsOpened = false;
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -150,11 +152,15 @@ function render() {
       row.overdue && `Since ${formatDate(row.date)}`].filter(Boolean).join(' · ');
     const copy = element('span', undefined, 'activity-copy');
     copy.append(element('span', row.activity.title, 'activity-name'), meta);
-    const arrow = element('span', undefined, 'activity-arrow');
-    arrow.append(icon(canStart ? 'play' : 'chevron'));
-    const illustration = renderActivityIllustration(row);
-    illustration.append(arrow);
+    const illustration = renderActivityIllustration(row, card);
     detail.append(renderActivityTime(row), illustration, copy);
+    if (canStart) {
+      card.classList.add('has-play');
+      const play = element('span', undefined, 'activity-play');
+      play.setAttribute('aria-hidden', 'true');
+      play.append(icon('play'));
+      detail.append(play);
+    }
     card.append(detail);
     if (isToday) {
       const toggle = button('', () => {
@@ -170,7 +176,7 @@ function render() {
   }
   renderTimer();
   if (view === 'insights') renderInsights();
-  if (view === 'notes') renderNotes();
+  if (view === 'lists') renderLists();
   if (view === 'calendar') renderCalendar();
   renderWeather();
   content.scrollTop = scrollTop;
@@ -180,11 +186,13 @@ function renderActivityTime(row) {
   return element('span', row.schedule?.startTime ?? '—', 'activity-time');
 }
 
-function renderActivityIllustration(row) {
+function renderActivityIllustration(row, card) {
   const illustration = element('span', undefined, 'activity-illustration');
-  const pictogram = element('span', undefined, 'activity-pictogram');
-  pictogram.append(activityIcon(row.activity));
-  illustration.append(pictogram);
+  const art = activityArt(row.activity);
+  card.dataset.art = art.subject;
+  const image = element('img', undefined, 'activity-art');
+  image.src = art.url; image.alt = ''; image.decoding = 'async'; image.loading = 'lazy';
+  illustration.append(image);
   return illustration;
 }
 
@@ -196,7 +204,7 @@ function renderProtectedActivity(row) {
   const end = timeAtEnd(row.schedule.startTime, row.schedule.minutes);
   copy.append(element('span', row.activity.title, 'activity-name'),
     element('span', `Until ${end} · ${row.activity.details || 'Reserved time'}`, 'activity-meta'));
-  detail.append(renderActivityTime(row), renderActivityIllustration(row), copy);
+  detail.append(renderActivityTime(row), renderActivityIllustration(row, card), copy);
   card.append(detail);
   return card;
 }
@@ -205,11 +213,12 @@ function navigate(next) {
   cancelCountIn();
   view = next;
   if (next === 'today') { activityDate = dayKey(); filter = 'pending'; }
-  for (const item of ['today', 'calendar', 'insights', 'notes']) $(`${item}-view`).hidden = item !== next;
+  for (const item of ['today', 'calendar', 'insights', 'lists']) $(`${item}-view`).hidden = item !== next;
   document.querySelectorAll('[data-view]').forEach(node => {
     if (node.dataset.view === next) node.setAttribute('aria-current', 'page'); else node.removeAttribute('aria-current');
   });
-  render();
+  if (next === 'lists' && store.state.lists === undefined && !store.fault) commit(initializeChecklists, '');
+  else render();
   const content = $('content');
   content.scrollTop = 0;
   content.focus();
@@ -293,7 +302,7 @@ function renderActiveActivityCard(row, timer) {
   const readout = element('div', undefined, 'activity-session-readout');
   readout.append(title, clock);
   const header = element('div', undefined, 'activity-session-heading');
-  header.append(renderActivityTime(row), renderActivityIllustration(row));
+  header.append(renderActivityTime(row), renderActivityIllustration(row, card));
   card.append(header, readout, actions);
   activeCard = { clock, pause };
   return card;
@@ -708,6 +717,116 @@ function chart(parent, title, buckets, key, selectedPeriod) {
   table.append(body); disclosure.append(summary, table); figure.append(disclosure); parent.append(figure);
 }
 
+function renderLists() {
+  const collection = store.state.lists ?? [];
+  const parent = $('checklists');
+  parent.replaceChildren();
+  if (!listsOpened && collection.length) { openLists.add(collection[0].id); listsOpened = true; }
+  for (const checklist of collection) {
+    const card = element('details', undefined, 'checklist-card');
+    card.id = `list-${checklist.id}`;
+    card.open = openLists.has(checklist.id);
+    const groceries = /grocer|shopping|compra/i.test(checklist.title);
+    card.classList.toggle('is-groceries', groceries);
+    const summary = element('summary', undefined, 'checklist-summary');
+    const mark = element('span', undefined, 'checklist-mark');
+    mark.append(icon(groceries ? 'basket' : 'checklist'));
+    const heading = element('span', undefined, 'checklist-heading');
+    const checked = checklist.items.filter(item => item.checked).length;
+    heading.append(element('strong', checklist.title), element('span', `${checked} of ${checklist.items.length} checked`, 'muted'));
+    summary.append(mark, heading, icon('chevron'));
+    card.append(summary);
+    card.addEventListener('toggle', () => {
+      if (!card.isConnected) return;
+      if (card.open) openLists.add(checklist.id); else openLists.delete(checklist.id);
+    });
+    for (const item of checklist.items) {
+      const row = element('div', undefined, 'checklist-item');
+      const label = element('label', undefined, 'checklist-toggle');
+      const toggle = element('input');
+      toggle.type = 'checkbox'; toggle.checked = item.checked;
+      toggle.id = `check-${checklist.id}-${item.id}`;
+      toggle.addEventListener('change', () => {
+        commit(next => saveChecklistItem(next, checklist.id, { checked: toggle.checked }, item.id), '');
+        $(toggle.id)?.focus({ preventScroll: true });
+      });
+      label.append(toggle, element('span', item.text));
+      const edit = button('', () => checklistItemEditor(checklist.id, item), 'icon-button');
+      edit.setAttribute('aria-label', `Edit item: ${item.text}`);
+      edit.append(icon('edit'));
+      row.append(label, edit); card.append(row);
+    }
+    const form = element('form', undefined, 'checklist-add');
+    const input = field(form, 'New item', 'text');
+    input.parentElement.firstElementChild.classList.add('sr-only');
+    input.required = true; input.maxLength = 240; input.placeholder = 'New item';
+    input.id = `add-item-${checklist.id}`; input.parentElement.htmlFor = input.id;
+    const add = element('button', 'Add item', 'primary'); add.type = 'submit'; form.append(add);
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const text = input.value.trim();
+      if (!text) { input.focus(); return; }
+      const saved = commit(next => saveChecklistItem(next, checklist.id, { text }), '');
+      const replacement = $(input.id);
+      if (!replacement) return;
+      if (!saved) replacement.value = text;
+      replacement.focus({ preventScroll: true });
+    });
+    card.append(form, button('List settings', () => checklistEditor(checklist), 'text-button checklist-settings'));
+    parent.append(card);
+  }
+  if (!collection.length) parent.append(element('p', 'No lists yet.', 'muted list-empty'));
+  $('saved-notes').hidden = !store.state.notes.length;
+  if (!$('saved-notes').hidden) renderNotes();
+}
+
+function checklistEditor(checklist) {
+  openDialog(checklist ? 'List settings' : 'New list');
+  const form = element('form', undefined, 'stack');
+  const input = field(form, 'List name', 'text', checklist?.title ?? '');
+  input.required = true; input.maxLength = 80;
+  const error = formError(form), save = element('button', 'Save list', 'primary'); save.type = 'submit';
+  form.append(save); modalBody.append(form);
+  if (checklist) modalBody.append(button('Delete list', () => {
+    if (!confirm(`Delete “${checklist.title}” and its items?`)) return;
+    if (commit(next => { next.lists = next.lists.filter(item => item.id !== checklist.id); }, 'List deleted.')) closeDialog();
+    else error.textContent = $('notice').textContent;
+  }, 'danger-button'));
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    let id;
+    if (!commit(next => { id = saveChecklist(next, input.value.trim(), checklist?.id); }, '')) {
+      error.textContent = $('notice').textContent; return;
+    }
+    openLists.add(id);
+    const card = $(`list-${id}`);
+    if (card) card.open = true;
+    closeDialog();
+  });
+}
+
+function checklistItemEditor(listId, item) {
+  openDialog('Edit item');
+  const form = element('form', undefined, 'stack');
+  const input = field(form, 'Item', 'text', item.text);
+  input.required = true; input.maxLength = 240;
+  const error = formError(form), save = element('button', 'Save item', 'primary'); save.type = 'submit';
+  form.append(save); modalBody.append(form);
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (commit(next => saveChecklistItem(next, listId, { text: input.value.trim() }, item.id), '')) closeDialog();
+    else error.textContent = $('notice').textContent;
+  });
+  modalBody.append(button('Remove item', () => {
+    if (!confirm(`Remove “${item.text}” from this list?`)) return;
+    if (commit(next => {
+      const checklist = next.lists?.find(list => list.id === listId);
+      if (checklist) checklist.items = checklist.items.filter(entry => entry.id !== item.id);
+    }, 'Item removed.')) closeDialog();
+    else error.textContent = $('notice').textContent;
+  }, 'danger-button'));
+}
+
 function renderNotes() {
   const parent = $('notes-list'); parent.replaceChildren();
   if (!store.state.notes.length) { parent.append(element('p', 'No notes yet.', 'muted list-empty')); return; }
@@ -991,7 +1110,12 @@ async function registerOffline() {
   } catch { notice('Offline files could not be installed. Keep the app online and try reopening it.', true); }
 }
 
-document.querySelectorAll('[data-view]').forEach(node => node.addEventListener('click', () => navigate(node.dataset.view)));
+const navigationIcons = { today: 'today', calendar: 'calendar', insights: 'stats', lists: 'checklist' };
+document.querySelectorAll('[data-view]').forEach(node => {
+  node.prepend(icon(navigationIcons[node.dataset.view]));
+  node.addEventListener('click', () => navigate(node.dataset.view));
+});
+$('assistant-open').prepend(icon('message'));
 $('activity-add').addEventListener('click', () => activityEditor(undefined, activityDate < dayKey() ? dayKey() : activityDate));
 $('day-prev').addEventListener('click', () => moveActivityDay(-1));
 $('day-next').addEventListener('click', () => moveActivityDay(1));
@@ -1001,8 +1125,8 @@ $('calendar-prev').addEventListener('click', () => moveCalendarMonth(-1));
 $('calendar-next').addEventListener('click', () => moveCalendarMonth(1));
 $('calendar-birthdays').addEventListener('click', showBirthdays);
 $('birthday-banner').addEventListener('click', showBirthdays);
-$('note-add').addEventListener('click', () => noteEditor());
-$('quick-note').addEventListener('click', () => noteEditor());
+$('list-add').addEventListener('click', () => checklistEditor());
+$('quick-lists').addEventListener('click', () => navigate('lists'));
 $('filter-pending').addEventListener('click', () => { filter = 'pending'; $('content').scrollTop = 0; render(); });
 $('filter-done').addEventListener('click', () => { filter = 'done'; $('content').scrollTop = 0; render(); });
 $('assistant-open').addEventListener('click', showAssistant);

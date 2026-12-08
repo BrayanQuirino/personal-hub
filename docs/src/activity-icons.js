@@ -19,6 +19,11 @@ const paths = {
   layers: 'm3 8 9-5 9 5-9 5-9-5Zm0 4 9 5 9-5M3 16l9 5 9-5',
   wheel: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-9v18m-8-13 16 8M4 16l16-8',
   check: 'm5 12 4 4L19 6',
+  checklist: 'M6 3h12v18H6V3Zm3 6 1.5 1.5L13 8m-4 7 1.5 1.5L13 14m2-5h1m-1 6h1',
+  edit: 'm4 16 10-10 4 4-10 10H4v-4Zm10-10 2-2 4 4-2 2',
+  today: 'M4 6h16v14H4V6Zm4-3v6m8-6v6M4 11h16m-11 4 2 2 4-4',
+  calendar: 'M4 5h16v15H4V5Zm4-2v4m8-4v4M4 10h16m-12 4h.01m4 0h.01m4 0h.01m-8 3h.01m4 0h.01',
+  message: 'M21 11a8 8 0 0 1-8 8H7l-4 2 1-5a8 8 0 0 1 7-13h2a8 8 0 0 1 8 8Z',
   circle: 'M19 12a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z',
   play: 'm8 5 12 7-12 7V5Z',
   chevron: 'm9 5 7 7-7 7'
@@ -54,7 +59,9 @@ export function icon(name) {
   return svg;
 }
 
-export function activityIcon(activity) {
+export function activityArt(activity) {
   const title = activity.title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  return icon(subjectIcons.find(([pattern]) => pattern.test(title))?.[1] ?? categoryIcons[activity.category] ?? 'timer');
+  const subject = subjectIcons.find(([pattern]) => pattern.test(title))?.[1] ?? categoryIcons[activity.category] ?? 'layers';
+  const file = { home: 'basket', person: 'heart' }[subject] ?? subject;
+  return { subject, url: new URL(`../assets/activity-${file}.webp`, import.meta.url).href };
 }

@@ -60,7 +60,7 @@
         </div>
         <div class="activity-list" id="activity-list"></div>
         <div class="today-shortcuts">
-          <button type="button" id="quick-note" class="secondary">Write a note</button>
+          <button type="button" id="quick-lists" class="secondary">Open lists</button>
           <button type="button" id="activities-manage" class="secondary">All activities</button>
         </div>
       </section>
@@ -78,7 +78,11 @@
         </section>
       </section>
       <section id="insights-view" aria-labelledby="insights-title" hidden><h1 id="insights-title" class="today-title">Insights</h1><div id="insights-content"></div></section>
-      <section id="notes-view" aria-labelledby="notes-title" hidden><div class="section-heading"><h1 id="notes-title" class="today-title">Notes</h1><button type="button" id="note-add" class="primary">+ New note</button></div><div id="notes-list" class="notes-list"></div></section>
+      <section id="lists-view" aria-labelledby="lists-title" hidden>
+        <div class="section-heading"><h1 id="lists-title" class="today-title">Lists</h1><button type="button" id="list-add" class="primary">+ New list</button></div>
+        <div id="checklists" class="checklists"></div>
+        <details id="saved-notes" hidden><summary>Saved notes</summary><div id="notes-list" class="notes-list"></div></details>
+      </section>
     </main>
       <div id="activity-count-in" class="activity-count-in" role="status" aria-atomic="true" tabindex="-1" hidden></div>
     </div>
@@ -98,7 +102,7 @@
       <button type="button" data-view="today" aria-current="page">Today</button>
       <button type="button" data-view="calendar">Calendar</button>
       <button type="button" data-view="insights">Insights</button>
-      <button type="button" data-view="notes">Notes</button>
+      <button type="button" data-view="lists">Lists</button>
       <button type="button" id="assistant-open" class="assistant-nav">Assistant</button>
     </nav>
     <footer class="app-footer"><span id="connection-status"><i aria-hidden="true"></i> Saved on this device</span><button type="button" id="setup-open" class="text-button">iPhone setup</button></footer>

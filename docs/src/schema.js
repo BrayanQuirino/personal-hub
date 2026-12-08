@@ -200,6 +200,19 @@ export function validateState(input) {
   const clean = { app: 'personal-hub', version: 1, revision: input.revision, activities, completions, sessions, notes, timer,
     settings: { idleMinutes: settings.idleMinutes, keepAwake: settings.keepAwake, sound: settings.sound,
       timerShortcut: settings.timerShortcut.trim(), reminderShortcut: settings.reminderShortcut.trim(), weather } };
+  if (input.lists !== undefined) {
+    requireValue(list(input.lists, 100), 'checklists.');
+    clean.lists = input.lists.map(checklist => {
+      requireValue(object(checklist) && id(checklist.id) && text(checklist.title, 80) && list(checklist.items, 200), 'checklist.');
+      const items = checklist.items.map(item => {
+        requireValue(object(item) && id(item.id) && text(item.text, 240) && typeof item.checked === 'boolean', 'checklist item.');
+        return { id: item.id, text: item.text.trim(), checked: item.checked };
+      });
+      requireValue(unique(items, item => item.id), 'duplicate checklist items.');
+      return { id: checklist.id, title: checklist.title.trim(), items };
+    });
+    requireValue(unique(clean.lists, item => item.id), 'duplicate checklists.');
+  }
   if (settings.weatherDisabled !== undefined) {
     requireValue(typeof settings.weatherDisabled === 'boolean', 'weather visibility.');
     clean.settings.weatherDisabled = settings.weatherDisabled;

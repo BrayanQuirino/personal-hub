@@ -1,10 +1,14 @@
 /* Change VERSION whenever any shell file changes. Never cache personal data or weather requests. */
 const PREFIX = `personal-hub-shell:${new URL(self.registration.scope).pathname}:`;
-const VERSION = `${PREFIX}v16`;
+const VERSION = `${PREFIX}v17`;
 const FILES = [
   './', './index.html', './styles.css', './manifest.webmanifest',
   './src/app.js', './src/domain.js', './src/schema.js', './src/storage.js', './src/platform.js', './src/weather.js', './src/activity-icons.js',
-  './assets/icon.svg', './assets/icon-192.png', './assets/icon-512.png', './assets/apple-touch-icon.png', './assets/ambient-lake.webp'
+  './assets/icon.svg', './assets/icon-192.png', './assets/icon-512.png', './assets/apple-touch-icon.png', './assets/ambient-lake.webp',
+  './assets/activity-walk.webp', './assets/activity-book.webp', './assets/activity-meal.webp', './assets/activity-cook.webp',
+  './assets/activity-basket.webp', './assets/activity-plant.webp', './assets/activity-language.webp', './assets/activity-stats.webp',
+  './assets/activity-ball.webp', './assets/activity-game.webp', './assets/activity-media.webp', './assets/activity-paw.webp',
+  './assets/activity-briefcase.webp', './assets/activity-heart.webp', './assets/activity-wheel.webp', './assets/activity-layers.webp'
 ];
 const SHELL_URLS = new Set(FILES.map(file => new URL(file, self.registration.scope).href));
 
