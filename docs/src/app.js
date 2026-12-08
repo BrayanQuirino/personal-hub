@@ -16,6 +16,8 @@ const store = createStore(browserStorage);
 const weatherClient = createWeatherClient(browserStorage);
 const modal = $('modal'), modalBody = $('modal-content');
 let view = 'today', filter = 'pending', lastDay = dayKey(), lastInteraction = Date.now();
+const mobilePortrait = window.matchMedia('(max-width: 600px) and (orientation: portrait)');
+let activityPage = 0;
 let fieldCount = 0, previousFocus = null, ambientFocus = null, weatherError = '';
 let period = 'month', periodDate = dayKey().slice(0, 7), wakeStatus = 'Not active';
 let workerRegistration = null, refreshRequested = false, processingTimer = false, failedTimerId = null;
@@ -91,19 +93,22 @@ function render() {
   $('progress-percent').replaceChildren(document.createTextNode(String(percent)), element('span', '%'));
   $('progress-ring').style.setProperty('--progress', `${percent}%`);
   $('progress-ring').setAttribute('aria-label', `${done} of ${rows.length} activities complete, ${percent} percent`);
-  $('progress-caption').textContent = rows.length === 0 ? 'A little structure goes a long way.' :
-    done === rows.length ? 'Everything planned for today is complete.' : `${rows.length - done} ${rows.length - done === 1 ? 'activity' : 'activities'} left. At your own pace.`;
-  $('activity-count').textContent = rows.length;
   $('filter-pending').setAttribute('aria-pressed', String(filter === 'pending'));
   $('filter-done').setAttribute('aria-pressed', String(filter === 'done'));
   const list = $('activity-list'); list.replaceChildren();
   const visible = rows.filter(row => row.done === (filter === 'done'));
+  const pageSize = mobilePortrait.matches ? (state.timer ? 1 : 2) : Math.max(1, visible.length);
+  const pages = Math.max(1, Math.ceil(visible.length / pageSize));
+  activityPage = Math.min(activityPage, pages - 1);
+  $('activity-pages').hidden = pages === 1;
+  $('activity-page').textContent = `${activityPage + 1} / ${pages}`;
+  $('activity-prev').disabled = activityPage === 0;
+  $('activity-next').disabled = activityPage === pages - 1;
   if (!visible.length) {
-    empty(list, filter === 'done' ? 'Your progress starts here.' : rows.length ? 'A clear list.' : 'Start with one activity.',
-      filter === 'done' ? 'Completed activities will appear here.' : rows.length ? 'No pending activities for today.' : 'Plan something worth making time for.',
-      filter === 'pending' ? button('Add an activity', () => activityEditor(), 'primary') : null);
+    list.append(element('p', filter === 'done' ? 'No completed activities today.' : 'No pending activities today.', 'muted list-empty'));
   }
-  for (const row of visible) {
+  const start = activityPage * pageSize;
+  for (const row of visible.slice(start, start + pageSize)) {
     const card = element('article', undefined, `activity-card${row.done ? ' is-done' : ''}`);
     const label = element('label', undefined, 'activity-check'), toggle = element('input');
     toggle.type = 'checkbox'; toggle.checked = row.done;
@@ -133,7 +138,10 @@ function navigate(next) {
   document.querySelectorAll('[data-view]').forEach(node => {
     if (node.dataset.view === next) node.setAttribute('aria-current', 'page'); else node.removeAttribute('aria-current');
   });
-  render(); $('content').focus();
+  render();
+  const content = $('content');
+  content.scrollTop = 0;
+  content.focus();
 }
 
 function activityEditor(id) {
@@ -235,8 +243,8 @@ function renderTimer() {
   $('timer-state').textContent = remaining <= 0 ? 'SESSION COMPLETE' : timer.runningSince === null ? 'PAUSED' : 'FOCUS SESSION';
   $('timer-pause').textContent = timer.runningSince === null ? 'Resume' : 'Pause';
   $('timer-pause').disabled = remaining <= 0;
-  $('timer-hint').textContent = remaining <= 0 ? 'Save your time, then mark the activity complete when ready.' :
-    `Time is recovered when you return. For an alarm while locked, use a native timer.${store.state.settings.sound && !audioReady() ? ' Tap Enable sound in Settings for the in-app chime.' : ''}`;
+  $('timer-hint').textContent = remaining <= 0 ? 'Save time before completing the activity.' :
+    `For alarms while locked, use a native timer.${store.state.settings.sound && !audioReady() ? ' Enable sound in Settings.' : ''}`;
   $('ambient-timer').textContent = `${remaining <= 0 ? 'Session complete' : timer.runningSince === null ? 'Paused' : 'Focus'} · ${clockTime(remaining)}`;
 }
 
@@ -318,7 +326,7 @@ function chart(parent, title, buckets, key, selectedPeriod) {
 
 function renderNotes() {
   const parent = $('notes-list'); parent.replaceChildren();
-  if (!store.state.notes.length) { empty(parent, 'A place to put it down.', 'Capture a thought now. Come back to it later.', button('Write a note', () => noteEditor(), 'primary')); return; }
+  if (!store.state.notes.length) { parent.append(element('p', 'No notes yet.', 'muted list-empty')); return; }
   for (const note of [...store.state.notes].sort((a, b) => b.updatedAt - a.updatedAt)) {
     const card = element('article', undefined, 'note-card'); card.append(element('p', note.text, 'note-text'));
     const footer = element('footer'), time = element('time', new Date(note.updatedAt).toLocaleDateString('en', { month: 'short', day: 'numeric' }));
@@ -539,8 +547,11 @@ document.querySelectorAll('[data-view]').forEach(node => node.addEventListener('
 $('activity-add').addEventListener('click', () => activityEditor());
 $('activities-manage').addEventListener('click', manageActivities);
 $('note-add').addEventListener('click', () => noteEditor());
-$('filter-pending').addEventListener('click', () => { filter = 'pending'; render(); });
-$('filter-done').addEventListener('click', () => { filter = 'done'; render(); });
+$('filter-pending').addEventListener('click', () => { filter = 'pending'; activityPage = 0; render(); });
+$('filter-done').addEventListener('click', () => { filter = 'done'; activityPage = 0; render(); });
+$('activity-prev').addEventListener('click', () => { activityPage--; render(); if ($('activity-prev').disabled) $('activity-next').focus(); });
+$('activity-next').addEventListener('click', () => { activityPage++; render(); if ($('activity-next').disabled) $('activity-prev').focus(); });
+mobilePortrait.addEventListener('change', () => { activityPage = 0; render(); });
 $('assistant-open').addEventListener('click', showAssistant);
 $('settings-open').addEventListener('click', settings);
 $('setup-open').addEventListener('click', showSetup);
