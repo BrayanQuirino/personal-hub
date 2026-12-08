@@ -3,6 +3,7 @@ import { parseAppleWeatherReading } from './schema.js';
 const CACHE_KEY = 'personal-hub:weather:v1';
 const APPLE_CACHE_KEY = 'personal-hub:apple-weather:v1';
 const REFRESH_MS = 30 * 60000;
+export const DEFAULT_WEATHER_LOCATION = Object.freeze({ label: 'Mexico City', latitude: 19.43, longitude: -99.13 });
 const cacheKey = location => `${location.latitude.toFixed(2)},${location.longitude.toFixed(2)}`;
 
 export function readAppleWeather(storage) {

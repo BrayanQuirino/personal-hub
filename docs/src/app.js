@@ -1,9 +1,9 @@
 import { addBirthdays, addDays, addRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, CATEGORIES, installWeeklyRoutine, MAX_REPEAT_DAYS, dayKey, parseDay, validDay, scheduleOn, rowsForDate, saveActivity, toggleCompletion, toggleArchive,
-  createTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats, uid } from './domain.js';
+  applyTimedRoutinePlan, startActivityTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats, uid } from './domain.js';
 import { MAX_BACKUP_BYTES, decodeBackup, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan } from './schema.js';
 import { createStore, STORAGE_KEY } from './storage.js';
 import { enableAudio, audioReady, playChime, setKeepAwake, shortcutURL, downloadText, copyText, getApproximateLocation } from './platform.js';
-import { clearAppleWeather, createWeatherClient, readAppleWeather, saveAppleWeather, weatherDescription } from './weather.js';
+import { clearAppleWeather, createWeatherClient, DEFAULT_WEATHER_LOCATION, readAppleWeather, saveAppleWeather, weatherDescription } from './weather.js';
 
 const $ = id => document.getElementById(id);
 // Access storage lazily: even reading window.localStorage may throw in restricted browsers.
@@ -20,7 +20,6 @@ let manageCategory = '';
 let calendarDate = dayKey();
 let activityDate = dayKey();
 let fieldCount = 0, previousFocus = null, ambientFocus = null, weatherError = '';
-let locatingWeather = false, weatherLocationError = '';
 let period = 'month', periodDate = dayKey().slice(0, 7), wakeStatus = 'Not active';
 let workerRegistration = null, refreshRequested = false, processingTimer = false, failedTimerId = null;
 
@@ -79,7 +78,7 @@ function empty(parent, title, description, action) {
 function formatDate(date) { return new Date(`${date}T12:00:00`).toLocaleDateString('en', { month: 'short', day: 'numeric' }); }
 function scheduleSummary(schedule) {
   const repeat = { once: 'Once', daily: 'Every day', weekly: 'Every week', interval: `Every ${schedule.intervalDays} days` };
-  return `${repeat[schedule.frequency]} · ${schedule.minutes} min per session`;
+  return `${repeat[schedule.frequency]}${schedule.startTime ? ` · ${schedule.startTime}` : ''} · ${schedule.minutes} min per session`;
 }
 function clockTime(milliseconds) {
   const seconds = Math.max(0, Math.ceil(milliseconds / 1000));
@@ -123,12 +122,22 @@ function render() {
   for (const row of visible) {
     const card = element('article', undefined, `activity-card${row.done ? ' is-done' : ''}`);
     card.dataset.category = row.activity.category;
-    const detail = button('', () => activityDetails(row.activity.id, row.date, activityDate), 'activity-detail');
+    const canStart = isToday && !row.done && Boolean(row.schedule?.minutes);
+    const detail = button('', () => {
+      if (!canStart || activityDate !== dayKey()) { activityDetails(row.activity.id, row.date); return; }
+      if (store.state.settings.sound) enableAudio().catch(() => {});
+      if (commit(next => startActivityTimer(next, row.activity.id, row.date), 'Focus timer started.')) {
+        $('content').scrollTop = 0;
+        $('timer-pause').focus({ preventScroll: true });
+      }
+    }, 'activity-detail');
+    if (canStart) detail.setAttribute('aria-label', `Start ${row.activity.title}, ${row.activity.category}, ${row.schedule.minutes} minutes`);
     const meta = element('span', undefined, 'activity-meta');
-    meta.textContent = `${row.activity.category} · ${row.schedule?.minutes ?? 15} min${row.overdue ? ` · Since ${formatDate(row.date)}` : ''}`;
+    meta.textContent = [row.schedule?.startTime, row.activity.category, row.schedule && `${row.schedule.minutes} min`,
+      row.overdue && `Since ${formatDate(row.date)}`].filter(Boolean).join(' · ');
     const copy = element('span', undefined, 'activity-copy');
     copy.append(element('span', row.activity.title, 'activity-name'), meta);
-    const arrow = element('span', '›', 'activity-arrow'); arrow.setAttribute('aria-hidden', 'true');
+    const arrow = element('span', canStart ? '▷' : '›', 'activity-arrow'); arrow.setAttribute('aria-hidden', 'true');
     detail.append(copy, arrow);
     card.append(detail);
     if (isToday) {
@@ -220,7 +229,7 @@ function renderCalendar() {
   for (const row of rows) {
     const entry = element('div', undefined, 'calendar-entry');
     entry.dataset.category = row.activity.category;
-    const details = [row.activity.category, row.schedule ? `${row.schedule.minutes} min` : '', row.done ? 'Done' : ''].filter(Boolean);
+    const details = [row.schedule?.startTime, row.activity.category, row.schedule ? `${row.schedule.minutes} min` : '', row.done ? 'Done' : ''].filter(Boolean);
     entry.append(element('span', row.activity.title), element('span', details.join(' · '), 'muted'));
     agenda.append(entry);
   }
@@ -255,6 +264,8 @@ function activityEditor(id, startDate = dayKey()) {
   const end = field(grid, 'End date (optional)', 'date', existing?.endDate ?? '');
   end.max = date.max;
   const minutes = field(form, 'Minutes per session', 'number', existing?.minutes ?? 15); minutes.required = true; minutes.min = 1; minutes.max = 1440; minutes.step = 1;
+  const startTime = field(form, 'Start time (optional)', 'time', existing?.startTime ?? '');
+  startTime.step = 60;
   function syncScheduleFields() {
     interval.disabled = frequency.value !== 'interval';
     interval.required = !interval.disabled;
@@ -276,7 +287,7 @@ function activityEditor(id, startDate = dayKey()) {
     const result = commit(next => {
       if (id && JSON.stringify(next.activities.find(item => item.id === id)) !== original) throw new Error('This activity changed in another window. Copy your edits, then reopen it.');
       saveActivity(next, { title: title.value.trim(), details: details.value.trim(),
-        category: category.value, frequency: frequency.value, startDate: date.value, minutes: Number(minutes.value),
+        category: category.value, frequency: frequency.value, startDate: date.value, startTime: startTime.value, minutes: Number(minutes.value),
         intervalDays: interval.disabled ? undefined : Number(interval.value), endDate: end.disabled ? undefined : end.value }, id);
     });
     if (result) closeDialog(); else error.textContent = $('notice').textContent;
@@ -284,44 +295,19 @@ function activityEditor(id, startDate = dayKey()) {
   title.focus();
 }
 
-function activityDetails(id, date, viewingDate) {
+function activityDetails(id, date) {
   const activity = store.state.activities.find(item => item.id === id); if (!activity) return;
   const schedule = scheduleOn(activity, date) ?? activity.schedules.at(-1);
   openDialog(activity.title);
   modalBody.append(element('p', `${activity.category} · ${formatDate(date)}`, 'eyebrow'),
     element('p', scheduleSummary(schedule), 'hint'));
   if (activity.details) modalBody.append(element('p', activity.details, 'dialog-details'));
-  if (viewingDate !== dayKey()) {
-    modalBody.append(button('Edit activity', () => activityEditor(id), 'secondary'));
-    return;
-  }
-  const minutes = field(modalBody, 'Focus minutes', 'number', schedule.minutes); minutes.min = 1; minutes.max = 1440; minutes.step = 1; minutes.required = true;
-  const error = formError(modalBody), actions = element('div', undefined, 'stack');
-  actions.append(button(store.state.timer ? 'A timer is already active' : 'Start focus timer', async () => {
-    if (!minutes.reportValidity()) return;
-    if (viewingDate !== dayKey()) { error.textContent = 'Open the activity from Today to start a timer.'; return; }
-    if (store.state.timer) { error.textContent = 'Save or discard your current timer first.'; return; }
-    // Unlock audio only from an explicit interaction; an unavailable chime never blocks a timer.
-    if (store.state.settings.sound) { try { await enableAudio(); } catch { notice('Sound needs another tap in Settings. The timer will still run.'); } }
-    if (commit(next => {
-      if (next.timer) throw new Error('A timer was started in another window.');
-      next.timer = createTimer(activity, date, Number(minutes.value));
-    }, 'Focus timer started.')) { closeDialog(); navigate('today'); }
-  }, 'primary'));
-  const row = element('div', undefined, 'button-row');
-  const done = store.state.completions.some(item => item.activityId === id && item.date === date);
-  row.append(button(done ? 'Mark pending' : 'Complete activity', () => {
-    if (viewingDate !== dayKey()) { error.textContent = 'Open the activity from Today to update its completion.'; return; }
-    if (commit(next => toggleCompletion(next, id, date), done ? 'Activity marked pending.' : 'Activity completed.')) closeDialog();
-  }), button('Edit activity', () => activityEditor(id)));
-  actions.append(row); modalBody.append(actions);
+  modalBody.append(button('Edit activity', () => activityEditor(id), 'secondary'));
   const timerName = store.state.settings.timerShortcut, reminderName = store.state.settings.reminderShortcut;
   if (timerName || reminderName) {
     divider(modalBody); modalBody.append(element('h3', 'On your iPhone', 'section-label'));
     if (timerName) {
-      const nativeTimer = link('Start native timer ↗', shortcutURL(timerName, String(Number(minutes.value))), 'secondary external-link wide');
-      nativeTimer.addEventListener('click', event => { if (!minutes.reportValidity()) event.preventDefault(); });
-      minutes.addEventListener('input', () => { nativeTimer.href = shortcutURL(timerName, String(Number(minutes.value))); });
+      const nativeTimer = link('Start native timer ↗', shortcutURL(timerName, String(schedule.minutes)), 'secondary external-link wide');
       modalBody.append(nativeTimer, element('p', 'Starts your configured Shortcut. Native and web timers are separate; time is not synced.', 'hint'));
     }
     if (reminderName) modalBody.append(link('Create native reminder ↗', shortcutURL(reminderName, activity.title), 'text-button external-link'));
@@ -347,7 +333,8 @@ function manageActivities() {
     item.append(element('p', activity.title), element('p', `${activity.category} · ${scheduleSummary(schedule)}`, 'hint'),
       element('p', `${activity.archivedOn ? 'Archived · ' : ''}${dates}`, 'hint'));
     const controls = element('div', undefined, 'button-row');
-    controls.append(button('Edit', () => activityEditor(activity.id), 'text-button'), button(activity.archivedOn ? 'Restore' : 'Archive', () => {
+    controls.append(button('Details', () => activityDetails(activity.id, dayKey()), 'text-button'),
+      button('Edit', () => activityEditor(activity.id), 'text-button'), button(activity.archivedOn ? 'Restore' : 'Archive', () => {
       if (store.state.timer?.activityId === activity.id) { notice('Save or discard this activity’s timer before archiving.', true); return; }
       if (!activity.archivedOn && !confirm('Archive this activity? Unfinished activities disappear from today and future dates. Your history is kept.')) return;
       if (commit(next => {
@@ -386,9 +373,14 @@ function importText(title, instructions, label, maxLength, onImport, value = '')
 }
 
 function importRoutinePlan(prefill = '') {
-  importText('Import routine plan', 'Paste a Personal Hub plan link or one activity per line: Daily or Mon–Sun | minutes | category | activity name.',
-    'Add routines', 12000, (input, error) => {
+  importText('Import routine plan', 'Paste a plan link or use Day HH:MM | minutes | category | activity name. Plans with times update matching activities and keep their history.',
+    'Apply plan', 12000, (input, error) => {
       const plan = parseRoutinePlan(routineFromLink(input) ?? input);
+      if (plan.some(item => item.startTime || item.day === 'retire')) {
+        if (!commit(next => applyTimedRoutinePlan(next, plan), 'Schedule updated.')) { error.textContent = $('notice').textContent; return; }
+        closeDialog(); navigate('today');
+        return;
+      }
       let added = 0;
       if (!commit(next => { added = addRoutinePlan(next, plan); }, '')) { error.textContent = $('notice').textContent; return; }
       notice(added ? `Added ${added} ${added === 1 ? 'activity' : 'activities'}.` : 'These routines are already in Hub.');
@@ -492,6 +484,7 @@ function renderTimer() {
   const timer = store.state.timer;
   $('active-timer').hidden = !timer || activityDate !== dayKey();
   $('ambient-timer').hidden = !timer;
+  $('ambient').classList.toggle('ambient-in-session', Boolean(timer));
   if (!timer) return;
   $('active-timer').dataset.category = timer.category;
   $('ambient-timer').dataset.category = timer.category;
@@ -503,7 +496,9 @@ function renderTimer() {
   $('timer-pause').disabled = remaining <= 0;
   $('timer-hint').textContent = remaining <= 0 ? 'Save time before completing the activity.' :
     `For alarms while locked, use a native timer.${store.state.settings.sound && !audioReady() ? ' Enable sound in Settings.' : ''}`;
-  $('ambient-timer').textContent = `${timer.category} · ${remaining <= 0 ? 'Session complete' : timer.runningSince === null ? 'Paused' : 'Focus'} · ${clockTime(remaining)}`;
+  $('ambient-activity').textContent = timer.title;
+  $('ambient-countdown').textContent = clockTime(remaining);
+  $('ambient-session-state').textContent = `${timer.category} · ${remaining <= 0 ? 'Session complete' : timer.runningSince === null ? 'Paused' : 'Focus'}`;
 }
 
 function tick() {
@@ -637,7 +632,7 @@ function showAssistant() {
   modalBody.append(actions, feedback, element('p', 'ChatGPT opens separately. This app cannot read your chats or send autonomous AI reminders. You decide what to share.', 'hint'));
 }
 
-function settings(focusWeather = false) {
+function settings() {
   openDialog('Settings');
   modalBody.append(button('Birthdays', showBirthdays, 'secondary wide'));
   const config = store.state.settings, form = element('form');
@@ -655,7 +650,8 @@ function settings(focusWeather = false) {
   const nativeReminder = field(form, 'Reminder shortcut name (optional)', 'text', config.reminderShortcut); nativeReminder.maxLength = 100;
   form.append(button('Read setup instructions', showSetup, 'text-button'));
   divider(form); form.append(element('h3', 'Weather', 'section-label'));
-  const weatherEnabled = check(form, 'Enable weather. Share approximate coordinates and IP with Open-Meteo.', Boolean(config.weather));
+  const weatherEnabled = check(form, 'Show weather in ambient mode', !config.weatherDisabled);
+  const customWeather = check(form, 'Use a different location than Mexico City', Boolean(config.weather));
   const weatherLabel = field(form, 'Location label', 'text', config.weather?.label ?? ''); weatherLabel.maxLength = 80;
   const grid = element('div', undefined, 'form-grid'); form.append(grid);
   const latitude = field(grid, 'Latitude', 'number', config.weather?.latitude ?? ''); latitude.min = -90; latitude.max = 90; latitude.step = 'any';
@@ -667,22 +663,28 @@ function settings(focusWeather = false) {
       const location = await getApproximateLocation();
       latitude.value = location.latitude; longitude.value = location.longitude;
       if (!weatherLabel.value.trim()) weatherLabel.value = 'Local weather';
-      weatherEnabled.checked = true; syncWeatherFields();
+      weatherEnabled.checked = true; customWeather.checked = true; syncWeatherFields();
       locationFeedback.textContent = 'Approximate location added. Save settings to connect.';
     } catch (failure) { locationFeedback.textContent = failure.message; }
-  }), locationFeedback, element('p', 'Weather refreshes at most every 30 minutes while the app is open. Last-known conditions are labelled when stale. Free for personal, non-commercial use.', 'hint'), link('Weather data by Open-Meteo ↗', 'https://open-meteo.com/'));
+  }), locationFeedback, element('p', 'The default forecast uses fixed Mexico City coordinates. Open-Meteo receives the forecast coordinates and your IP address.', 'hint'), link('Weather data by Open-Meteo ↗', 'https://open-meteo.com/'));
   function syncWeatherFields() {
-    for (const input of [weatherLabel, latitude, longitude]) input.required = weatherEnabled.checked;
+    for (const input of [weatherLabel, latitude, longitude]) {
+      input.disabled = !weatherEnabled.checked || !customWeather.checked;
+      input.required = !input.disabled;
+    }
   }
-  weatherEnabled.addEventListener('change', syncWeatherFields); syncWeatherFields();
+  weatherEnabled.addEventListener('change', syncWeatherFields);
+  customWeather.addEventListener('change', syncWeatherFields); syncWeatherFields();
   const error = formError(form), save = element('button', 'Save settings', 'primary wide'); save.type = 'submit'; form.append(save); modalBody.append(form);
   form.addEventListener('submit', async event => {
     event.preventDefault(); if (!form.reportValidity()) return;
-    const nextWeather = weatherEnabled.checked ? { label: weatherLabel.value.trim(), latitude: Number(Number(latitude.value).toFixed(2)), longitude: Number(Number(longitude.value).toFixed(2)) } : null;
+    const nextWeather = !weatherEnabled.checked ? config.weather : customWeather.checked ?
+      { label: weatherLabel.value.trim(), latitude: Number(Number(latitude.value).toFixed(2)), longitude: Number(Number(longitude.value).toFixed(2)) } : null;
     if (!commit(next => {
       if (JSON.stringify(next.settings) !== JSON.stringify(config)) throw new Error('Settings changed in another window. Reopen Settings before saving.');
       next.settings = { idleMinutes: Number(ambientDelay.value), keepAwake: keepAwake.checked,
-      sound: sound.checked, timerShortcut: nativeTimer.value.trim(), reminderShortcut: nativeReminder.value.trim(), weather: nextWeather }; })) {
+      sound: sound.checked, timerShortcut: nativeTimer.value.trim(), reminderShortcut: nativeReminder.value.trim(),
+      weather: nextWeather, weatherDisabled: !weatherEnabled.checked }; })) {
       error.textContent = $('notice').textContent; return;
     }
     if (JSON.stringify(config.weather) !== JSON.stringify(nextWeather)) weatherClient.clear();
@@ -723,7 +725,7 @@ function settings(focusWeather = false) {
       if (store.state.weeklyRoutineInstalled) data.weeklyRoutineInstalled = true;
       if (store.state.dailyBasicsInstalled) data.dailyBasicsInstalled = true;
       // Importing a file must not silently grant location sharing or audio/screen permissions.
-      data.settings.weather = null; data.settings.keepAwake = false; data.settings.sound = false;
+      data.settings.weather = null; data.settings.weatherDisabled = true; data.settings.keepAwake = false; data.settings.sound = false;
       store.replace(data); weatherClient.clear(); weatherError = '';
       try { clearAppleWeather(browserStorage); } catch { /* Optional weather cache. */ }
       await setKeepAwake(false); wakeStatus = 'Not active';
@@ -734,7 +736,6 @@ function settings(focusWeather = false) {
     try { await workerRegistration?.update(); notice(workerRegistration ? 'Update check requested. A banner appears if an update is ready.' : 'Offline installation requires HTTPS or localhost.'); }
     catch { notice('Could not check for updates. Connect to the internet and try again.', true); }
   }, 'text-button'));
-  if (focusWeather === true) weatherEnabled.focus();
 }
 
 function showSetup() {
@@ -781,54 +782,30 @@ function appleWeatherEditor() {
 }
 
 function renderWeather() {
-  const location = store.state.settings.weather;
+  const config = store.state.settings;
+  $('ambient-conditions').hidden = Boolean(config.weatherDisabled);
+  if (config.weatherDisabled) return;
+  const location = config.weather ?? DEFAULT_WEATHER_LOCATION;
   const apple = readAppleWeather(browserStorage);
-  const unconfigured = !apple && !location;
-  $('ambient-weather-enable').hidden = !unconfigured;
-  $('ambient-weather-enable').disabled = locatingWeather;
-  $('ambient-weather-settings').hidden = !unconfigured && (!weatherError || Boolean(apple));
-  if (apple) {
+  const cached = weatherClient.cached(location);
+  if (apple && (!cached || Date.now() - apple.observedAt < 30 * 60000)) {
     const time = new Date(apple.observedAt).toLocaleString('en', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     $('ambient-weather').textContent = `${apple.temperature} °C · ${apple.condition}`;
     $('ambient-weather-time').textContent = `Apple Weather · Last reading ${time}`;
     return;
   }
-  if (!location) {
-    $('ambient-weather').textContent = 'Local weather';
-    $('ambient-weather-time').textContent = locatingWeather ? 'Waiting for location…' :
-      weatherLocationError || 'Shares approximate location and IP with Open-Meteo.';
-    return;
-  }
-  const cached = weatherClient.cached(location);
   if (!cached) { $('ambient-weather').textContent = location.label; $('ambient-weather-time').textContent = weatherError || 'Waiting for weather…'; return; }
   $('ambient-weather').textContent = `${Math.round(cached.temperature)}°C · ${weatherDescription(cached.code)} · ${location.label}`;
   const stale = !navigator.onLine || Boolean(weatherError) || Date.now() - cached.fetchedAt >= 30 * 60000;
   const time = new Date(cached.observedAt).toLocaleString('en', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   $('ambient-weather-time').textContent = `${stale ? 'Last known' : 'Observed'} ${time} · Open-Meteo`;
 }
-
-async function enableLocalWeather() {
-  if (locatingWeather || store.state.settings.weather || readAppleWeather(browserStorage)) return;
-  locatingWeather = true; weatherLocationError = ''; renderWeather();
-  try {
-    const location = await getApproximateLocation();
-    if (!store.state.settings.weather && !readAppleWeather(browserStorage) &&
-        !commit(next => { next.settings.weather ??= { ...location, label: 'Local weather' }; }, '')) {
-      throw new Error($('notice').textContent);
-    }
-    weatherError = '';
-    if (!$('ambient').hidden) $('ambient-return').focus();
-    await refreshWeather();
-  } catch (failure) {
-    weatherLocationError = failure.message;
-    if (!$('ambient').hidden) $('ambient-weather-settings').focus();
-  } finally {
-    locatingWeather = false; renderWeather();
-  }
-}
 async function refreshWeather() {
-  const location = store.state.settings.weather;
-  if (!location || document.hidden || readAppleWeather(browserStorage)) return;
+  const config = store.state.settings;
+  if (config.weatherDisabled || document.hidden || $('ambient').hidden) return;
+  const apple = readAppleWeather(browserStorage);
+  if (apple && Date.now() - apple.observedAt < 30 * 60000) return;
+  const location = config.weather ?? DEFAULT_WEATHER_LOCATION;
   if (!navigator.onLine) { weatherError = 'Offline. Weather will update when connected.'; renderWeather(); return; }
   try { await weatherClient.refresh(location); weatherError = ''; }
   catch { weatherError = 'Weather unavailable. Last-known conditions are kept when available.'; }
@@ -901,8 +878,6 @@ $('ambient-return').addEventListener('click', () => {
   exitAmbient();
   if (view !== 'today') navigate('today');
 });
-$('ambient-weather-enable').addEventListener('click', enableLocalWeather);
-$('ambient-weather-settings').addEventListener('click', () => { exitAmbient(); settings(true); });
 $('ambient').addEventListener('keydown', event => { if (event.key === 'Escape') exitAmbient(); });
 $('timer-pause').addEventListener('click', () => commit(next => {
   if (!next.timer) return;
@@ -942,7 +917,6 @@ openPreparedRoutine();
 tick(); registerOffline(); refreshWeather();
 if (store.state.settings.keepAwake) applyWakeLock();
 setInterval(() => { if (!document.hidden) tick(); }, 1000);
-setInterval(() => { if (!document.hidden) { renderWeather(); refreshWeather(); } }, 30 * 60000);
 setInterval(() => {
-  if (!$('ambient').hidden && weatherError && navigator.onLine) refreshWeather();
+  if (!$('ambient').hidden && !document.hidden) { renderWeather(); refreshWeather(); }
 }, 60000);

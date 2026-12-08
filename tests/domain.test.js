@@ -1,7 +1,7 @@
 // Prepared for the user's local computer only. No CI or hosted execution.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addBirthdays, addRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, dayKey, addDays, installWeeklyRoutine, validDay, saveActivity, isDue, rowsForDate, toggleCompletion,
+import { addBirthdays, addRoutinePlan, applyTimedRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, dayKey, addDays, installWeeklyRoutine, startActivityTimer, validDay, saveActivity, isDue, rowsForDate, toggleCompletion,
   toggleArchive, createTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats } from '../docs/src/domain.js';
 import { decodeBackup, emptyState, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan, validateState } from '../docs/src/schema.js';
 
@@ -63,6 +63,34 @@ test('routine imports keep separate weekdays and skip duplicates', () => {
   assert.equal(addRoutinePlan(state, plan, '2026-12-08'), 0);
   assert.equal(rowsForDate(state, '2026-12-10').length, 1);
   assert.equal(rowsForDate(state, '2026-12-11').length, 0);
+});
+
+test('a timed plan replaces matching schedules, keeps identity, and supports two sessions on a day', () => {
+  const state = emptyState(), today = '2026-12-07';
+  addRoutinePlan(state, parseRoutinePlan('Mon | 120 | Projects | Focus block'), today);
+  const [original] = state.activities;
+  const plan = parseRoutinePlan('Mon 16:00 | 120 | Projects | Focus block\nMon 20:00 | 60 | Projects | Focus block');
+  applyTimedRoutinePlan(state, plan, today);
+  applyTimedRoutinePlan(state, plan, today);
+  const restored = decodeBackup(encodeBackup(state));
+  const rows = rowsForDate(restored, today);
+  assert.equal(rows[0].activity.id, original.id);
+  assert.deepEqual(rows.map(row => [row.schedule.startTime, row.schedule.minutes]), [['16:00', 120], ['20:00', 60]]);
+});
+
+test('tapping a different activity records elapsed time before starting its countdown', () => {
+  const today = '2026-12-07', now = stamp(today);
+  const { state, activity } = fixture('daily', today);
+  saveActivity(state, { title: 'Walk', details: '', category: 'Health', frequency: 'daily',
+    startDate: today, minutes: 25 }, undefined, today, now);
+  const second = state.activities[1];
+  startActivityTimer(state, activity.id, today, today, now);
+  const id = state.timer.id;
+  startActivityTimer(state, activity.id, today, today, now + 1000);
+  assert.equal(state.timer.id, id);
+  startActivityTimer(state, second.id, today, today, now + 30000);
+  assert.equal(state.sessions[0].durationMs, 30000);
+  assert.equal(state.timer.targetMs, 25 * 60000);
 });
 
 test('the weekly routine is installed once and preserves existing activities', () => {

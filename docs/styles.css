@@ -125,11 +125,14 @@
 .top-nav .assistant-nav{margin-left:0}
 .ambient{
   background:linear-gradient(#0a122438,#0a12242b 60%,#0a122477),#141a28 url('./assets/ambient-lake.webp') center 60% / cover no-repeat;
-  color:#f9faff;display:grid;grid-template-rows:1fr auto;
+  color:#f9faff;display:grid;grid-template-rows:minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);
   padding:max(16px,env(safe-area-inset-top)) 20px max(22px,env(safe-area-inset-bottom));
   gap:12px;text-shadow:0 2px 8px #070e1d9c;
 }
 .ambient-readout{display:grid;justify-items:center;align-content:center;gap:8px;min-width:0}
+.ambient-clock{display:grid;justify-items:center;gap:5px}
+.ambient-in-session .ambient-readout{align-self:stretch;grid-template-rows:auto minmax(0,1fr) auto;align-items:center}
+.ambient-in-session .ambient-time{font-size:clamp(32px,11vw,54px);letter-spacing:-1px}
 .ambient-date{font-size:17px;letter-spacing:0}
 .ambient-time{font-size:clamp(50px,min(22vw,22dvh),130px);line-height:1;font-weight:500;font-variant-numeric:tabular-nums}
 .ambient-conditions,.ambient-timer,.ambient-return{
@@ -139,8 +142,10 @@
 .ambient-weather{font-size:16px}
 .ambient-conditions .hint{color:#e0e6f3}
 .ambient-conditions{max-width:min(100%,340px);text-align:center}
-.ambient-action{min-height:44px;padding:6px 10px;text-decoration:underline}
-.ambient-timer{color:var(--activity-tone);font-size:14px}
+.ambient-timer{color:var(--activity-tone);width:min(100%,400px);padding:16px;gap:6px;font-size:17px;font-weight:600}
+#ambient-activity{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#ambient-countdown{font:500 clamp(42px,13vw,82px)/1 ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.ambient-timer .hint{color:#e0e6f3}
 .ambient-return{position:static;justify-self:center;align-items:center;min-height:44px;padding-inline:18px;color:inherit;font-size:14px;letter-spacing:0}
 .birthday-banner{width:100%;min-height:44px;flex-shrink:0;text-align:left}
 .birthday-banner span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

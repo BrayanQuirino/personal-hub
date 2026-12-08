@@ -24,6 +24,10 @@ export function validDay(key) {
     key >= '2000-01-01' && key <= '2100-12-31' && dayKey(parseDay(key)) === key;
 }
 
+export function validStartTime(time) {
+  return typeof time === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time);
+}
+
 export function addBirthdays(state, entries, today = dayKey()) {
   const birthdays = state.birthdays ??= [];
   const keys = new Set(birthdays.map(item => birthdayKey(item)));
@@ -113,12 +117,13 @@ export function rowsForDate(state, date, carryOver = false, completionIndex = nu
       rows.push({ activity, date: schedule.startDate, schedule, done: false, overdue: true });
     }
   }
-  return rows;
+  return rows.sort((a, b) => (a.schedule?.startTime ?? '99:99').localeCompare(b.schedule?.startTime ?? '99:99'));
 }
 
 export function saveActivity(state, fields, id, today = dayKey(), now = Date.now()) {
   const existing = state.activities.find(activity => activity.id === id);
   const schedule = { from: today, startDate: fields.startDate, frequency: fields.frequency, minutes: fields.minutes };
+  if (fields.startTime) schedule.startTime = fields.startTime;
   if (fields.frequency === 'interval') schedule.intervalDays = fields.intervalDays;
   if (fields.frequency !== 'once' && fields.endDate) schedule.endDate = fields.endDate;
   if (!existing) {
@@ -128,12 +133,53 @@ export function saveActivity(state, fields, id, today = dayKey(), now = Date.now
   }
   // Preserve old calendar expectations. Only schedule changes create a new revision.
   const prior = scheduleOn(existing, today);
-  const changed = !prior || ['startDate', 'frequency', 'minutes', 'intervalDays', 'endDate'].some(key => prior[key] !== schedule[key]);
+  const changed = !prior || ['startDate', 'startTime', 'frequency', 'minutes', 'intervalDays', 'endDate'].some(key => prior[key] !== schedule[key]);
   if (changed) {
     existing.schedules = existing.schedules.filter(item => item.from < today);
     existing.schedules.push(schedule);
   }
   Object.assign(existing, { title: fields.title, details: fields.details, category: fields.category });
+}
+
+export function applyTimedRoutinePlan(state, plan, today = dayKey()) {
+  const weekdays = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  const groups = new Map();
+  for (const item of plan) {
+    const key = JSON.stringify([item.category, item.title]);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(item);
+  }
+  for (const entries of groups.values()) {
+    const { category, title } = entries[0];
+    const available = state.activities.filter(item => item.category === category && item.title === title && !item.archivedOn);
+    const slots = entries.filter(item => item.day !== 'retire').map(item => {
+      const weekday = weekdays.indexOf(item.day);
+      const frequency = item.day === 'daily' ? 'daily' : item.day === 'interval' ? 'interval' : 'weekly';
+      return { ...item, frequency, weekday };
+    });
+    const sameCadence = (schedule, slot) => schedule?.frequency === slot.frequency &&
+      (slot.frequency !== 'weekly' || parseDay(schedule.startDate).getDay() === slot.weekday) &&
+      (slot.frequency !== 'interval' || schedule.intervalDays === slot.intervalDays);
+    // Reserve exact matches before using another occurrence of the same activity.
+    const matches = slots.map(slot => {
+      const index = available.findIndex(item => {
+        const schedule = scheduleOn(item, today);
+        return sameCadence(schedule, slot) && schedule.startTime === slot.startTime;
+      });
+      return index < 0 ? null : available.splice(index, 1)[0];
+    });
+    for (const [index, slot] of slots.entries()) {
+      const existing = matches[index] ?? available.shift();
+      const schedule = existing && scheduleOn(existing, today);
+      const startDate = sameCadence(schedule, slot) ? schedule.startDate :
+        slot.frequency === 'weekly' ? addDays(today, (slot.weekday - parseDay(today).getDay() + 7) % 7) : today;
+      saveActivity(state, { ...slot, startDate, details: existing?.details ?? '' }, existing?.id, today);
+    }
+    for (const leftover of available) {
+      if (state.timer?.activityId === leftover.id) throw new Error('Save the active timer before replacing its scheduled activity.');
+      toggleArchive(state, leftover.id, today);
+    }
+  }
 }
 
 export function addRoutinePlan(state, plan, today = dayKey()) {
@@ -210,6 +256,18 @@ export function createTimer(activity, occurrenceDate, minutes, now = Date.now())
   return { id: uid(), activityId: activity.id, occurrenceDate, title: activity.title,
     category: activity.category, targetMs: minutes * 60000, createdAt: now,
     intervals: [], runningSince: now, alerted: false };
+}
+
+export function startActivityTimer(state, activityId, date, today = dayKey(), now = Date.now()) {
+  const row = rowsForDate(state, today, true).find(item => item.activity.id === activityId && item.date === date);
+  if (!row?.schedule?.minutes || row.done) throw new Error('This activity is no longer available to start.');
+  const timer = state.timer;
+  if (timer?.activityId === activityId && timer.occurrenceDate === date && elapsedMs(timer, now) < timer.targetMs) {
+    resumeTimer(timer, now);
+    return;
+  }
+  if (timer) finishTimer(state, now);
+  state.timer = createTimer(row.activity, date, row.schedule.minutes, now);
 }
 
 export function elapsedMs(timer, now = Date.now()) {

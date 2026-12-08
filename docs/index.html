@@ -95,15 +95,19 @@
   <dialog id="modal" aria-labelledby="modal-title"><div class="modal-header"><h2 id="modal-title"></h2><button type="button" id="modal-close" class="icon-button" aria-label="Close dialog">×</button></div><div id="modal-content"></div></dialog>
   <section id="ambient" class="ambient" hidden aria-label="Ambient display">
     <span class="ambient-readout">
-      <span id="ambient-date" class="ambient-date"></span>
-      <span id="ambient-time" class="ambient-time"></span>
+      <span class="ambient-clock">
+        <span id="ambient-date" class="ambient-date"></span>
+        <span id="ambient-time" class="ambient-time"></span>
+      </span>
+      <span id="ambient-timer" class="ambient-timer" hidden>
+        <span id="ambient-activity"></span>
+        <span id="ambient-countdown" role="timer" aria-label="Focus time remaining"></span>
+        <span id="ambient-session-state" class="hint"></span>
+      </span>
       <span id="ambient-conditions" class="ambient-conditions">
         <span id="ambient-weather" class="ambient-weather"></span>
         <span id="ambient-weather-time" class="hint" role="status"></span>
-        <button type="button" id="ambient-weather-enable" class="ambient-action" hidden>Use local weather</button>
-        <button type="button" id="ambient-weather-settings" class="ambient-action" hidden>Weather settings</button>
       </span>
-      <span id="ambient-timer" class="ambient-timer" hidden></span>
     </span>
     <button type="button" id="ambient-return" class="ambient-return">Back to Today</button>
   </section>

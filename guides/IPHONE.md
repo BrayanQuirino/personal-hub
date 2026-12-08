@@ -12,11 +12,11 @@ Un enlace de plan de Personal Hub permite revisar y añadir varias rutinas a la 
 
 En vertical, Today usa la altura visible de Safari (`100dvh` cuando está disponible). Las barras del navegador reducen esa altura frente a la instalación desde la pantalla de inicio. Las actividades aparecen en dos columnas de cuadros. Si necesitas ver más, desplázate dentro del área central. El menú inferior queda visible.
 
-Usa las flechas junto a la fecha para revisar la agenda de otros días. Toca **Today** en el menú inferior para volver al día actual. Los controles para completar actividades e iniciar sesiones están disponibles en el día actual.
+Usa las flechas junto a la fecha para revisar la agenda de otros días. Toca **Today** en el menú inferior para volver al día actual. Tocar una actividad pendiente de hoy empieza su cuenta regresiva. Si hay otra sesión corriendo, Hub guarda su tiempo medido antes de iniciar la nueva. Puedes editar los minutos y la hora de inicio desde **All activities → Edit**.
 
 ## Temporizadores y sonido
 
-El temporizador web recupera el tiempo transcurrido al volver a la app y limita lo registrado al objetivo. Pulsa Save time para crear registros, y completa la actividad por separado. El tiempo pausado no cuenta; sesiones que cruzan medianoche se reparten por fecha local. Mantén fecha y hora automáticas.
+El temporizador web recupera el tiempo transcurrido al volver a la app y limita lo registrado al objetivo. El modo ambiental mueve el reloj y la fecha arriba para mostrar la actividad y la cuenta regresiva en el centro. Pulsa Save time para crear registros, y completa la actividad por separado. El tiempo pausado no cuenta; sesiones que cruzan medianoche se reparten por fecha local. Mantén fecha y hora automáticas.
 
 En Settings activa el sonido y pulsa Enable sound. Es un aviso con la app visible, no una alarma garantizada con el teléfono bloqueado. Para una alarma fiable al suspender la web, usa el temporizador nativo de Reloj.
 
@@ -27,7 +27,7 @@ En Settings activa el sonido y pulsa Enable sound. Es un aviso con la app visibl
 3. Usa **Iniciar temporizador**, duración igual a la entrada, unidad **minutos**.
 4. Ejecútalo una vez desde Atajos, proporcionando un número, y confirma permisos.
 5. En Hub → Settings → Timer shortcut name, guarda **Hub Timer**.
-6. Abre una actividad, elige minutos y toca **Start native timer**.
+6. En **All activities**, abre **Details** y toca **Start native timer**. El Atajo recibe los minutos configurados en la actividad.
 
 Hub envía el número de minutos como texto mediante el esquema `shortcuts://run-shortcut?name=…&input=text&text=…`. Los nombres de acciones pueden variar con idioma/versión. La alarma nativa no pausa ni completa el timer web y no devuelve el tiempo a Hub.
 
@@ -87,7 +87,7 @@ Mientras exista una lectura de Apple, Hub le da prioridad y deja de consultar Op
 
 ### Open-Meteo
 
-Inicialmente está apagado. En el modo ambiental puedes pulsar **Use local weather** y aceptar el permiso de ubicación. También puedes usar **Weather settings** para escribir coordenadas o usar tu ubicación aproximada y luego guardar. Open-Meteo recibe la IP y las coordenadas redondeadas. La lectura importada de Apple sigue teniendo prioridad.
+El modo ambiental muestra por defecto el clima de Ciudad de México. La consulta usa coordenadas fijas y no solicita acceso a tu ubicación. Open-Meteo recibe esas coordenadas y la IP. En **Settings** puedes apagar el clima o elegir otra ubicación. Una lectura de Apple importada en los últimos 30 minutos tiene prioridad.
 
 La app consulta solo mientras está visible, conserva la última observación y muestra su fecha. Al apagar el clima se cancela la consulta pendiente y se elimina su caché. No hay garantía de datos nuevos sin conexión.
 

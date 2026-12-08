@@ -1,4 +1,4 @@
-import { birthdayKey, CATEGORIES, MAX_BIRTHDAYS, MAX_REPEAT_DAYS, validDay } from './domain.js';
+import { birthdayKey, CATEGORIES, MAX_BIRTHDAYS, MAX_REPEAT_DAYS, validDay, validStartTime } from './domain.js';
 
 export const MAX_BACKUP_BYTES = 2500000;
 export function emptyState() {
@@ -61,15 +61,29 @@ export function parseRoutinePlan(input) {
   if (typeof input !== 'string' || input.length > 12000) throw new Error('The routine plan is too long.');
   const lines = input.trim().split(/\r?\n/).filter(line => line.trim());
   if (lines.length < 1 || lines.length > 50) throw new Error('Paste between 1 and 50 routine lines.');
-  return lines.map((line, index) => {
-    const [day, duration, group, ...titleParts] = line.split('|').map(part => part.trim());
+  const plan = lines.map((line, index) => {
+    const [when, duration, group, ...titleParts] = line.split('|').map(part => part.trim());
     const title = titleParts.join(' | '), minutes = Number(duration);
-    if (!/^(daily|sun|mon|tue|wed|thu|fri|sat)$/i.test(day) || !/^\d+$/.test(duration ?? '') ||
-        !number(minutes, 1, 1440) || !category(group) || !text(title, 120)) {
+    if (/^retire$/i.test(when) && duration === '0' && category(group) && text(title, 120)) return { day: 'retire', category: group, title };
+    const slot = /^(daily|sun|mon|tue|wed|thu|fri|sat|every (\d{1,3}) days)(?: (\S+))?$/i.exec(when);
+    if (!slot || !/^\d+$/.test(duration ?? '') || !number(minutes, 1, 1440) || !category(group) || !text(title, 120) ||
+        (slot[2] && (!slot[3] || !number(Number(slot[2]), 2, MAX_REPEAT_DAYS))) || (slot[3] && !validStartTime(slot[3]))) {
       throw new Error(`Line ${index + 1}: check the day, minutes, category and name.`);
     }
-    return { day: day.toLowerCase(), minutes, category: group, title };
+    return { day: slot[2] ? 'interval' : slot[1].toLowerCase(), minutes, category: group, title,
+      ...(slot[2] ? { intervalDays: Number(slot[2]) } : {}), ...(slot[3] ? { startTime: slot[3] } : {}) };
   });
+  const timed = plan.some(item => item.startTime || item.day === 'retire');
+  if (timed && plan.some(item => !item.startTime && item.day !== 'retire')) {
+    throw new Error('Give every scheduled activity a start time when updating the timetable.');
+  }
+  const slots = plan.map(item => JSON.stringify([item.category, item.title, item.day, item.intervalDays, item.startTime]));
+  if (timed && new Set(slots).size !== plan.length) throw new Error('The plan contains a duplicate time slot.');
+  const retired = new Set(plan.filter(item => item.day === 'retire').map(item => JSON.stringify([item.category, item.title])));
+  if (plan.some(item => item.startTime && retired.has(JSON.stringify([item.category, item.title])))) {
+    throw new Error('A plan cannot schedule and retire the same activity.');
+  }
+  return plan;
 }
 
 export function parseAppleWeatherReading(input, now = Date.now()) {
@@ -102,6 +116,10 @@ export function validateState(input) {
       requireValue(object(schedule) && validDay(schedule.from) && validDay(schedule.startDate) &&
         ['once', 'daily', 'weekly', 'interval'].includes(schedule.frequency) && Number.isInteger(schedule.minutes) && number(schedule.minutes, 1, 1440), 'schedule.');
       const result = { from: schedule.from, startDate: schedule.startDate, frequency: schedule.frequency, minutes: schedule.minutes };
+      if (schedule.startTime !== undefined) {
+        requireValue(validStartTime(schedule.startTime), 'activity start time.');
+        result.startTime = schedule.startTime;
+      }
       if (schedule.frequency === 'interval') {
         requireValue(Number.isInteger(schedule.intervalDays) && number(schedule.intervalDays, 2, MAX_REPEAT_DAYS), 'repeat interval.');
         result.intervalDays = schedule.intervalDays;
@@ -178,6 +196,10 @@ export function validateState(input) {
   const clean = { app: 'personal-hub', version: 1, revision: input.revision, activities, completions, sessions, notes, timer,
     settings: { idleMinutes: settings.idleMinutes, keepAwake: settings.keepAwake, sound: settings.sound,
       timerShortcut: settings.timerShortcut.trim(), reminderShortcut: settings.reminderShortcut.trim(), weather } };
+  if (settings.weatherDisabled !== undefined) {
+    requireValue(typeof settings.weatherDisabled === 'boolean', 'weather visibility.');
+    clean.settings.weatherDisabled = settings.weatherDisabled;
+  }
   if (input.birthdays !== undefined) {
     requireValue(list(input.birthdays, MAX_BIRTHDAYS), 'birthday list.');
     clean.birthdays = input.birthdays.map(item => {
