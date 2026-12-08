@@ -53,8 +53,10 @@
           <div class="button-row"><button type="button" id="timer-pause" class="secondary">Pause</button><button type="button" id="timer-finish" class="primary">Save time</button><button type="button" id="timer-discard" class="text-button">Discard</button></div>
           <p class="hint" id="timer-hint"></p>
         </section>
-        <div class="activities-heading"><h2>Activities</h2><button type="button" id="activity-add" class="add-button" aria-label="Add an activity">+ New</button></div>
-        <div class="list-toolbar"><div class="segmented" role="group" aria-label="Activity status"><button type="button" id="filter-pending" aria-pressed="true">Pending</button><button type="button" id="filter-done" aria-pressed="false">Done</button></div><button type="button" id="activities-manage" class="text-button">All activities</button></div>
+        <div class="activity-controls">
+          <div class="activities-heading"><h2>Activities</h2><button type="button" id="activity-add" class="add-button" aria-label="Add an activity">+ New</button></div>
+          <div class="list-toolbar"><div class="segmented" role="group" aria-label="Activity status"><button type="button" id="filter-pending" aria-pressed="true">Pending</button><button type="button" id="filter-done" aria-pressed="false">Done</button></div><button type="button" id="activities-manage" class="text-button">All activities</button></div>
+        </div>
         <div class="activity-list" id="activity-list"></div>
         <nav id="activity-pages" class="activity-pages" aria-label="Activity pages" hidden>
           <button type="button" id="activity-prev" class="text-button">Previous</button>

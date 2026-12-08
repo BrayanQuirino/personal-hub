@@ -8,6 +8,8 @@ Abre la dirección HTTPS publicada en Safari → Compartir → Agregar a pantall
 
 Safari y las instalaciones en pantalla de inicio pueden tener almacenes separados. Usa una sola instalación principal; si cambias de una a otra, exporta y restaura. No hay sincronización en la nube.
 
+En vertical, Today usa la altura visible de Safari (`100dvh` cuando está disponible). Las barras del navegador reducen esa altura frente a la instalación desde la pantalla de inicio. Las actividades de Today se recorren con Previous y Next cuando hay más de una página. Los formularios y el contenido que excede la altura disponible admiten desplazamiento.
+
 ## Temporizadores y sonido
 
 El temporizador web recupera el tiempo transcurrido al volver a la app y limita lo registrado al objetivo. Pulsa Save time para crear registros, y completa la actividad por separado. El tiempo pausado no cuenta; sesiones que cruzan medianoche se reparten por fecha local. Mantén fecha y hora automáticas.
