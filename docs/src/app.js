@@ -1,6 +1,6 @@
-import { addBirthdays, addDays, addRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, CATEGORIES, MAX_REPEAT_DAYS, dayKey, parseDay, validDay, scheduleOn, rowsForDate, saveActivity, toggleCompletion, toggleArchive,
+import { addBirthdays, addDays, addRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, CATEGORIES, installWeeklyRoutine, MAX_REPEAT_DAYS, dayKey, parseDay, validDay, scheduleOn, rowsForDate, saveActivity, toggleCompletion, toggleArchive,
   createTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats, uid } from './domain.js';
-import { MAX_BACKUP_BYTES, decodeBackup, encodeBackup, parseBirthdayList, parseRoutinePlan } from './schema.js';
+import { MAX_BACKUP_BYTES, decodeBackup, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan } from './schema.js';
 import { createStore, STORAGE_KEY } from './storage.js';
 import { enableAudio, audioReady, playChime, setKeepAwake, shortcutURL, downloadText, copyText } from './platform.js';
 import { clearAppleWeather, createWeatherClient, readAppleWeather, saveAppleWeather, weatherDescription } from './weather.js';
@@ -20,11 +20,6 @@ const mobilePortrait = window.matchMedia('(max-width: 600px) and (orientation: p
 let activityPage = 0;
 let manageCategory = '';
 let calendarDate = dayKey();
-const WEEKLY_ROUTINE = [
-  'Daily | 30 | Learning | Practice English',
-  'Sat | 45 | Home | Buy groceries',
-  ...['Mon', 'Tue', 'Thu', 'Sat'].map(day => `${day} | 120 | Projects | Project focus block`)
-].join('\n');
 let fieldCount = 0, previousFocus = null, ambientFocus = null, weatherError = '';
 let period = 'month', periodDate = dayKey().slice(0, 7), wakeStatus = 'Not active';
 let workerRegistration = null, refreshRequested = false, processingTimer = false, failedTimerId = null;
@@ -104,7 +99,6 @@ function render() {
   $('connection-status').replaceChildren(element('i'), document.createTextNode(store.fault ? 'Storage needs attention' : navigator.onLine ? 'Saved on this device' : 'Offline · saved on this device'));
   $('date-label').textContent = new Date().toLocaleDateString('en', { weekday: 'long', month: 'short', day: 'numeric' });
   const rows = rowsForDate(state, dayKey(), true), done = rows.filter(row => row.done).length;
-  $('starter-plan').hidden = state.activities.length > 0;
   if (!rows.length) filter = 'pending';
   $('activity-controls').hidden = !rows.length;
   const percent = rows.length ? Math.round(done / rows.length * 100) : 0;
@@ -173,6 +167,7 @@ function renderCalendar() {
     dates.get(date).push(birthday.name);
   }
   $('calendar-month-label').textContent = parseDay(calendarDate).toLocaleDateString('en', { month: 'long', year: 'numeric' });
+  $('calendar-today').textContent = `Today · ${parseDay(today).toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' })}`;
   $('calendar-prev').disabled = month === '2000-01';
   $('calendar-next').disabled = month === '2100-12';
   const grid = $('calendar-days');
@@ -187,7 +182,8 @@ function renderCalendar() {
     const count = dates.get(date)?.length ?? 0;
     tile.setAttribute('aria-pressed', String(date === calendarDate));
     if (date === today) tile.setAttribute('aria-current', 'date');
-    tile.setAttribute('aria-label', `${parseDay(date).toLocaleDateString('en', { dateStyle: 'full' })}${count ? `, ${count} ${count === 1 ? 'birthday' : 'birthdays'}` : ''}`);
+    const label = parseDay(date).toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+    tile.setAttribute('aria-label', `${label}${count ? `, ${count} ${count === 1 ? 'birthday' : 'birthdays'}` : ''}`);
     if (count) {
       const mark = element('span', undefined, 'calendar-birthday-dot');
       mark.setAttribute('aria-hidden', 'true');
@@ -314,8 +310,7 @@ function activityDetails(id, date) {
 
 function manageActivities() {
   openDialog('All activities');
-  modalBody.append(button('Add weekly routine', () => importRoutinePlan(WEEKLY_ROUTINE), 'secondary'),
-    button('Import routine plan', () => importRoutinePlan(), 'text-button'));
+  modalBody.append(button('Import routine plan', () => importRoutinePlan(), 'text-button'));
   if (!store.state.activities.length) { empty(modalBody, 'No activities yet.', 'Your scheduled and archived activities will appear here.', button('New activity', () => activityEditor(), 'primary')); return; }
   modalBody.append(button('+ New activity', () => activityEditor(), 'primary'));
   const filter = choice(modalBody, 'Category', [['', 'All categories'], ...CATEGORIES.map(category => [category, category])], manageCategory);
@@ -388,11 +383,39 @@ function importBirthdays() {
     });
 }
 
+function importContactBirthdays() {
+  openDialog('Import from Contacts');
+  const form = element('form', undefined, 'stack');
+  form.append(element('p', 'Choose a .vcf file exported from Contacts. Hub reads birthdays on this device and keeps only names and birthday dates.', 'hint'));
+  const file = field(form, 'Contacts file', 'file');
+  file.accept = '.vcf,text/vcard,text/x-vcard'; file.required = true;
+  const error = formError(form);
+  const save = element('button', 'Import birthdays', 'primary'); save.type = 'submit';
+  form.append(save); modalBody.append(form);
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const selected = file.files[0];
+    if (!selected) return;
+    save.disabled = true;
+    try {
+      if (selected.size > 5000000) throw new Error('Choose a contacts file under 5 MB.');
+      const entries = parseContactBirthdays(await selected.text());
+      if (!form.isConnected || !modal.open) return;
+      if (!commit(next => addBirthdays(next, entries), 'Contact birthdays saved on this device.')) {
+        error.textContent = $('notice').textContent; return;
+      }
+      showBirthdays();
+    } catch (failure) { error.textContent = failure.message; }
+    finally { save.disabled = false; }
+  });
+}
+
 function showBirthdays() {
   openDialog('Birthdays');
   const messages = birthdayMessages(store.state.birthdays);
-  modalBody.append(button('Import birthdays', importBirthdays, 'primary'));
-  if (!messages.length) modalBody.append(element('p', 'No birthday messages to dismiss.', 'hint'));
+  modalBody.append(button('Import from Contacts', importContactBirthdays, 'primary'),
+    button('Paste birthday list', importBirthdays, 'text-button'));
+  if (!messages.length) modalBody.append(element('p', store.state.birthdays?.length ? 'No birthday messages to dismiss.' : 'No birthdays imported yet.', 'hint'));
   for (const message of messages) {
     const item = element('div', undefined, 'manage-item');
     item.append(element('p', message.name), element('p', message.date, 'hint'));
@@ -445,7 +468,10 @@ function renderTimer() {
 
 function tick() {
   const today = dayKey();
-  if (today !== lastDay) { lastDay = today; render(); }
+  if (today !== lastDay) {
+    if (calendarDate === lastDay) calendarDate = today;
+    lastDay = today; render();
+  }
   const timer = store.state.timer;
   // Never assume a background interval ran. Recompute from persisted timestamps on return.
   if (!store.fault && !document.hidden && timer && timer.id !== failedTimerId && !timer.alerted && elapsedMs(timer) >= timer.targetMs && !processingTimer) {
@@ -651,6 +677,7 @@ function settings() {
       if (revision !== store.state.revision) throw new Error('Data changed while reading the file. Select Restore again.');
       if (!confirm(`Replace all local data with ${data.activities.length} activities, ${data.notes.length} notes and ${data.sessions.length} time records? Export your current data first. Restored timers are paused. Weather will be turned off until you enable it again.`)) return;
       if (data.timer) pauseTimer(data.timer);
+      if (store.state.weeklyRoutineInstalled) data.weeklyRoutineInstalled = true;
       // Importing a file must not silently grant location sharing or audio/screen permissions.
       data.settings.weather = null; data.settings.keepAwake = false; data.settings.sound = false;
       store.replace(data); weatherClient.clear(); weatherError = '';
@@ -776,7 +803,7 @@ async function registerOffline() {
 document.querySelectorAll('[data-view]').forEach(node => node.addEventListener('click', () => navigate(node.dataset.view)));
 $('activity-add').addEventListener('click', () => activityEditor());
 $('activities-manage').addEventListener('click', manageActivities);
-$('starter-plan').addEventListener('click', () => importRoutinePlan(WEEKLY_ROUTINE));
+$('calendar-today').addEventListener('click', () => { calendarDate = dayKey(); renderCalendar(); });
 $('calendar-prev').addEventListener('click', () => moveCalendarMonth(-1));
 $('calendar-next').addEventListener('click', () => moveCalendarMonth(1));
 $('calendar-birthdays').addEventListener('click', showBirthdays);
@@ -828,7 +855,11 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { lastInteraction = Date.now(); tick(); render(); applyWakeLock(); refreshWeather(); }
 });
 
-render(); tick(); registerOffline(); refreshWeather();
+if (!store.fault && !store.state.weeklyRoutineInstalled) {
+  let added = 0;
+  if (commit(next => { added = installWeeklyRoutine(next); }, '') && added) notice('Your weekly routine is ready in All activities.');
+} else render();
+tick(); registerOffline(); refreshWeather();
 if (store.state.settings.keepAwake) applyWakeLock();
 setInterval(() => { if (!document.hidden) tick(); }, 1000);
 setInterval(() => { if (!document.hidden) { renderWeather(); refreshWeather(); } }, 30 * 60000);

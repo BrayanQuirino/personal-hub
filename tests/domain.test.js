@@ -1,9 +1,9 @@
 // Prepared for the user's local computer only. No CI or hosted execution.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addBirthdays, addRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, dayKey, addDays, validDay, saveActivity, isDue, rowsForDate, toggleCompletion,
+import { addBirthdays, addRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, dayKey, addDays, installWeeklyRoutine, validDay, saveActivity, isDue, rowsForDate, toggleCompletion,
   toggleArchive, createTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats } from '../docs/src/domain.js';
-import { decodeBackup, emptyState, encodeBackup, parseBirthdayList, parseRoutinePlan, validateState } from '../docs/src/schema.js';
+import { decodeBackup, emptyState, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan, validateState } from '../docs/src/schema.js';
 
 const stamp = (date, time = '12:00:00') => new Date(`${date}T${time}`).getTime();
 function fixture(frequency = 'daily', startDate = '2026-12-01') {
@@ -63,6 +63,29 @@ test('routine imports keep separate weekdays and skip duplicates', () => {
   assert.equal(addRoutinePlan(state, plan, '2026-12-08'), 0);
   assert.equal(rowsForDate(state, '2026-12-10').length, 1);
   assert.equal(rowsForDate(state, '2026-12-11').length, 0);
+});
+
+test('the weekly routine is installed once and preserves existing activities', () => {
+  const { state, activity } = fixture();
+  assert.equal(installWeeklyRoutine(state, '2026-12-07'), 6);
+  const restored = decodeBackup(encodeBackup(state));
+  assert.equal(installWeeklyRoutine(restored, '2026-12-08'), 0);
+  assert.equal(restored.activities[0].id, activity.id);
+  const minutes = restored.activities.filter(item => item.category === 'Projects')
+    .reduce((sum, item) => sum + item.schedules[0].minutes, 0);
+  assert.equal(minutes, 480);
+});
+
+test('Apple Contacts exports retain only names and full or yearless birthday dates', () => {
+  const input = [
+    'BEGIN:VCARD', 'FN:Test Contact', 'BDAY;X-APPLE-OMIT-YEAR=1604:1604-02-29', 'TEL:0000', 'END:VCARD',
+    'BEGIN:VCARD', 'FN:Second', '  Contact', 'BDAY:--0523', 'END:VCARD',
+    'BEGIN:VCARD', 'FN:No Birthday', 'END:VCARD'
+  ].join('\r\n');
+  assert.deepEqual(parseContactBirthdays(input), [
+    { name: 'Test Contact', monthDay: '02-29' },
+    { name: 'Second Contact', monthDay: '05-23' }
+  ]);
 });
 
 test('an interval follows calendar days across a DST boundary and includes its end date', () => {

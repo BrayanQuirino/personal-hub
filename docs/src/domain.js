@@ -139,12 +139,12 @@ export function saveActivity(state, fields, id, today = dayKey(), now = Date.now
 export function addRoutinePlan(state, plan, today = dayKey()) {
   const weekdays = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
   let added = 0;
-  for (const { day, title, category, minutes } of plan) {
+  for (const { day, title, category, minutes, previousTitle } of plan) {
     const frequency = day === 'daily' ? 'daily' : 'weekly';
     const weekday = weekdays.indexOf(day);
     const exists = state.activities.some(activity => {
       const schedule = scheduleOn(activity, today);
-      return activity.title === title && activity.category === category && schedule?.frequency === frequency &&
+      return (activity.title === title || activity.title === previousTitle) && activity.category === category && schedule?.frequency === frequency &&
         (frequency === 'daily' || parseDay(schedule.startDate).getDay() === weekday);
     });
     if (exists) continue;
@@ -152,6 +152,19 @@ export function addRoutinePlan(state, plan, today = dayKey()) {
     saveActivity(state, { title, category, minutes, details: '', frequency, startDate }, undefined, today);
     added++;
   }
+  return added;
+}
+
+export function installWeeklyRoutine(state, today = dayKey()) {
+  if (state.weeklyRoutineInstalled) return 0;
+  const added = addRoutinePlan(state, [
+    { day: 'daily', minutes: 30, category: 'Learning', title: 'Practice English' },
+    { day: 'sat', minutes: 45, category: 'Home', title: 'Buy groceries' },
+    ...['mon', 'tue', 'thu', 'sat'].map(day => ({
+      day, minutes: 120, category: 'Projects', title: 'Betting focus block', previousTitle: 'Project focus block'
+    }))
+  ], today);
+  state.weeklyRoutineInstalled = true;
   return added;
 }
 

@@ -46,10 +46,19 @@ Para un aviso hablado a una hora concreta, crea en Atajos una automatización pe
 
 ## Cumpleaños del Calendario del iPhone
 
+### Importar desde Contactos, sin Atajos
+
+1. Abre **Contactos → Listas**, mantén pulsada una lista y selecciona **Exportar**. Si iOS permite elegir los campos, conserva nombre y cumpleaños. Guarda el archivo **.vcf** en Archivos.
+2. En Personal Hub, abre **Calendar → Birthdays → Import from Contacts**. Selecciona el archivo y toca **Import birthdays**. Hub lee el archivo en el dispositivo y guarda solo los nombres y días de cumpleaños.
+
+Si la opción de exportar no aparece en el iPhone, también puedes exportar los contactos de iCloud desde una computadora, guardar el archivo en iCloud Drive y seleccionarlo en el iPhone. Esta importación toma los cumpleaños de Contactos que alimentan el calendario automático de iOS. Los eventos creados manualmente en Calendario se añaden con la opción de lista.
+
+### Importar desde Atajos o pegar una lista
+
 1. En Calendario, toca **Calendarios** y activa **Cumpleaños**, que muestra las fechas guardadas en Contactos.
 2. En Atajos, crea **Hub Birthdays**. Añade **Buscar eventos del calendario** y filtra por **Calendario es Cumpleaños** y fecha de inicio dentro de los próximos doce meses. Permite acceso a Calendario si iOS lo solicita.
 3. Añade **Repetir con cada elemento**. Dentro de la repetición, obtén el título y la fecha de inicio del evento. Formatea la fecha con formato personalizado `yyyy-MM-dd` y crea una línea de texto `fecha | título`. Al final, une los resultados con saltos de línea y cópialos al portapapeles.
-4. En tu instalación habitual de Hub, abre **Settings → Birthdays → Import birthdays**. Pega el texto, revisa las líneas y guarda. Puedes escribir una línea manualmente si tu versión de Atajos no presenta el calendario **Cumpleaños** en el filtro.
+4. En tu instalación habitual de Hub, abre **Calendar → Birthdays → Paste birthday list**. Pega el texto, revisa las líneas y guarda. También puedes escribir una línea manualmente.
 
 Hub guarda el nombre y el día del año en el dispositivo. El aviso global aparece cinco días antes del cumpleaños o la siguiente vez que abras Hub, y sigue visible después de la fecha hasta que pulses **Dismiss message**. **Calendar** marca los cumpleaños con un punto y muestra sus nombres y las actividades al tocar el día. Descartar el aviso conserva el cumpleaños en el calendario. **Saved birthdays → Remove birthday** elimina el registro y sus avisos. El 29 de febrero se muestra el 28 en años no bisiestos. Importa de nuevo cuando agregues cumpleaños en iOS. Los cambios y eliminaciones de Calendario no se aplican automáticamente en Hub. Los respaldos de Hub incluyen los cumpleaños y el estado de sus avisos.
 

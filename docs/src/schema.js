@@ -28,6 +28,35 @@ export function parseBirthdayList(input) {
   });
 }
 
+/** Read the name and birthday from an Apple Contacts vCard export. */
+export function parseContactBirthdays(input) {
+  if (typeof input !== 'string' || input.length > 5000000) throw new Error('Choose a contacts file under 5 MB.');
+  const lines = input.replace(/\r?\n[ \t]/g, '').split(/\r?\n/);
+  const entries = [];
+  let card = null;
+  for (const line of lines) {
+    if (/^BEGIN:VCARD\s*$/i.test(line)) { card = {}; continue; }
+    if (!card) continue;
+    if (/^END:VCARD\s*$/i.test(line)) {
+      if (text(card.name, 120) && card.monthDay) entries.push({ name: card.name, monthDay: card.monthDay });
+      card = null;
+      continue;
+    }
+    const property = /^(?:[\w-]+\.)?(FN|BDAY)(?:;[^:]*)?:(.*)$/i.exec(line);
+    if (!property) continue;
+    const [, field, value] = property;
+    if (field.toUpperCase() === 'FN') {
+      card.name = value.replace(/\\([nN,;\\])/g, (_, char) => /^[nN]$/.test(char) ? ' ' : char).trim();
+    } else {
+      const date = /^(?:\d{4}-?|--)(\d{2})-?(\d{2})$/.exec(value.trim());
+      if (date && validDay(`2000-${date[1]}-${date[2]}`)) card.monthDay = `${date[1]}-${date[2]}`;
+    }
+  }
+  if (!entries.length) throw new Error('No birthdays found. Export contacts that have a Birthday field.');
+  if (entries.length > MAX_BIRTHDAYS) throw new Error('Choose a list with no more than 500 birthdays.');
+  return entries;
+}
+
 export function parseRoutinePlan(input) {
   if (typeof input !== 'string' || input.length > 12000) throw new Error('The routine plan is too long.');
   const lines = input.trim().split(/\r?\n/).filter(line => line.trim());
@@ -158,6 +187,10 @@ export function validateState(input) {
       return { id: item.id, name: item.name.trim(), monthDay: item.monthDay, trackingFrom: item.trackingFrom, dismissedThrough: item.dismissedThrough };
     });
     requireValue(unique(clean.birthdays, item => item.id) && unique(clean.birthdays, birthdayKey), 'duplicate birthdays.');
+  }
+  if (input.weeklyRoutineInstalled !== undefined) {
+    requireValue(typeof input.weeklyRoutineInstalled === 'boolean', 'weekly routine marker.');
+    clean.weeklyRoutineInstalled = input.weeklyRoutineInstalled;
   }
   return clean;
 }

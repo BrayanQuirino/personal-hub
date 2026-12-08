@@ -123,8 +123,8 @@
 .birthday-banner{width:100%;min-height:44px;flex-shrink:0;text-align:left}
 .birthday-banner span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .birthday-banner span:last-child{flex:none;font-weight:600}
-.today-starter{width:100%;margin-top:8px}
 .calendar-view{padding-bottom:10px}
+.calendar-view #calendar-today{min-height:44px;padding-inline:10px}
 .calendar-heading,.calendar-month{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .calendar-heading{margin-bottom:4px}
 .calendar-month h2,.calendar-agenda h2{font-size:16px}
