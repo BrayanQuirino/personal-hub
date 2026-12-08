@@ -3,7 +3,7 @@ import { CATEGORIES, dayKey, validDay, scheduleOn, rowsForDate, saveActivity, to
 import { MAX_BACKUP_BYTES, decodeBackup, encodeBackup } from './schema.js';
 import { createStore, STORAGE_KEY } from './storage.js';
 import { enableAudio, audioReady, playChime, setKeepAwake, shortcutURL, downloadText, copyText } from './platform.js';
-import { createWeatherClient, weatherDescription } from './weather.js';
+import { clearAppleWeather, createWeatherClient, readAppleWeather, saveAppleWeather, weatherDescription } from './weather.js';
 
 const $ = id => document.getElementById(id);
 // Access storage lazily: even reading window.localStorage may throw in restricted browsers.
@@ -86,18 +86,18 @@ function render() {
   $('storage-fault').hidden = !store.fault;
   $('storage-fault').textContent = store.fault ?? '';
   $('connection-status').replaceChildren(element('i'), document.createTextNode(store.fault ? 'Storage needs attention' : navigator.onLine ? 'Saved on this device' : 'Offline · saved on this device'));
-  $('date-label').textContent = new Date().toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric' }).toUpperCase();
+  $('date-label').textContent = new Date().toLocaleDateString('en', { weekday: 'long', month: 'short', day: 'numeric' });
   const rows = rowsForDate(state, dayKey(), true), done = rows.filter(row => row.done).length;
+  if (!rows.length) filter = 'pending';
+  $('activity-controls').hidden = !rows.length;
   const percent = rows.length ? Math.round(done / rows.length * 100) : 0;
-  $('done-count').textContent = done; $('total-count').textContent = ` / ${rows.length}`;
-  $('progress-percent').replaceChildren(document.createTextNode(String(percent)), element('span', '%'));
-  $('progress-ring').style.setProperty('--progress', `${percent}%`);
-  $('progress-ring').setAttribute('aria-label', `${done} of ${rows.length} activities complete, ${percent} percent`);
+  $('done-count').textContent = done; $('total-count').textContent = ` of ${rows.length}`;
+  $('daily-progress').value = percent;
   $('filter-pending').setAttribute('aria-pressed', String(filter === 'pending'));
   $('filter-done').setAttribute('aria-pressed', String(filter === 'done'));
   const list = $('activity-list'); list.replaceChildren();
   const visible = rows.filter(row => row.done === (filter === 'done'));
-  const pageSize = mobilePortrait.matches ? (state.timer ? 1 : 2) : Math.max(1, visible.length);
+  const pageSize = mobilePortrait.matches ? 1 : Math.max(1, visible.length);
   const pages = Math.max(1, Math.ceil(visible.length / pageSize));
   activityPage = Math.min(activityPage, pages - 1);
   $('activity-pages').hidden = pages === 1;
@@ -105,26 +105,27 @@ function render() {
   $('activity-prev').disabled = activityPage === 0;
   $('activity-next').disabled = activityPage === pages - 1;
   if (!visible.length) {
-    list.append(element('p', filter === 'done' ? 'No completed activities today.' : 'No pending activities today.', 'muted list-empty'));
+    if (filter === 'pending' && !rows.length) list.append(button('New activity +', () => activityEditor(), 'primary today-create'));
+    else list.append(element('p', filter === 'done' ? 'No completed activities today.' : 'No pending activities today.', 'muted list-empty'));
   }
+  $('activity-add').hidden = filter === 'pending' && !rows.length;
   const start = activityPage * pageSize;
   for (const row of visible.slice(start, start + pageSize)) {
     const card = element('article', undefined, `activity-card${row.done ? ' is-done' : ''}`);
-    const label = element('label', undefined, 'activity-check'), toggle = element('input');
-    toggle.type = 'checkbox'; toggle.checked = row.done;
-    toggle.setAttribute('aria-label', `${row.done ? 'Mark pending' : 'Complete'}: ${row.activity.title}`);
-    toggle.addEventListener('change', () => {
+    card.dataset.category = row.activity.category;
+    const toggle = button(row.done ? 'Mark pending' : 'Mark complete', () => {
       commit(next => toggleCompletion(next, row.activity.id, row.date), row.done ? 'Activity marked pending.' : 'Activity completed.');
-      // Return focus to the other filter when the changed row leaves the current list.
       $(filter === 'pending' ? 'filter-pending' : 'filter-done').focus();
-    });
-    label.append(toggle);
+    }, 'secondary activity-complete');
+    toggle.setAttribute('aria-label', `${toggle.textContent}: ${row.activity.title}`);
     const detail = button('', () => activityDetails(row.activity.id, row.date), 'activity-detail');
     const meta = element('span', undefined, 'activity-meta');
-    meta.append(element('span', '', 'category-dot'), document.createTextNode(`${row.activity.category} · ${row.schedule?.minutes ?? 15} min${row.overdue ? ` · Since ${formatDate(row.date)}` : ''}`));
-    detail.append(element('span', row.activity.title, 'activity-name'), meta);
+    meta.textContent = `${row.activity.category} · ${row.schedule?.minutes ?? 15} min${row.overdue ? ` · Since ${formatDate(row.date)}` : ''}`;
+    const copy = element('span', undefined, 'activity-copy');
+    copy.append(meta, element('span', row.activity.title, 'activity-name'));
     const arrow = element('span', '›', 'activity-arrow'); arrow.setAttribute('aria-hidden', 'true');
-    card.append(label, detail, arrow); list.append(card);
+    detail.append(copy, arrow);
+    card.append(detail, toggle); list.append(card);
   }
   renderTimer();
   if (view === 'insights') renderInsights();
@@ -236,7 +237,11 @@ function manageActivities() {
 function renderTimer() {
   const timer = store.state.timer;
   $('active-timer').hidden = !timer;
-  if (!timer) { $('ambient-timer').textContent = ''; return; }
+  $('ambient-timer').hidden = !timer;
+  $('today-view').classList.toggle('has-timer', Boolean(timer));
+  if (!timer) return;
+  $('active-timer').dataset.category = timer.category;
+  $('ambient-timer').dataset.category = timer.category;
   const remaining = timer.targetMs - elapsedMs(timer);
   $('timer-title').textContent = timer.title;
   $('timer-clock').textContent = clockTime(remaining);
@@ -245,7 +250,7 @@ function renderTimer() {
   $('timer-pause').disabled = remaining <= 0;
   $('timer-hint').textContent = remaining <= 0 ? 'Save time before completing the activity.' :
     `For alarms while locked, use a native timer.${store.state.settings.sound && !audioReady() ? ' Enable sound in Settings.' : ''}`;
-  $('ambient-timer').textContent = `${remaining <= 0 ? 'Session complete' : timer.runningSince === null ? 'Paused' : 'Focus'} · ${clockTime(remaining)}`;
+  $('ambient-timer').textContent = `${timer.category} · ${remaining <= 0 ? 'Session complete' : timer.runningSince === null ? 'Paused' : 'Focus'} · ${clockTime(remaining)}`;
 }
 
 function tick() {
@@ -424,6 +429,12 @@ function settings() {
     weatherError = ''; closeDialog();
     await applyWakeLock(); refreshWeather();
   });
+  divider(modalBody);
+  modalBody.append(button('Import Apple Weather', appleWeatherEditor, 'secondary wide'));
+  if (readAppleWeather(browserStorage)) modalBody.append(button('Clear Apple Weather reading', () => {
+    try { clearAppleWeather(browserStorage); renderWeather(); refreshWeather(); settings(); }
+    catch { notice('Could not clear the Apple Weather reading.', true); }
+  }, 'text-button'));
   divider(modalBody); modalBody.append(element('h3', 'Your data', 'section-label'), element('p', 'Export regularly. Browser storage can be cleared by iOS, device settings or uninstalling the app. Backups include notes and any configured weather coordinates.', 'hint'));
   modalBody.append(button('Export JSON backup', () => {
     try {
@@ -451,7 +462,9 @@ function settings() {
       if (data.timer) pauseTimer(data.timer);
       // Importing a file must not silently grant location sharing or audio/screen permissions.
       data.settings.weather = null; data.settings.keepAwake = false; data.settings.sound = false;
-      store.replace(data); weatherClient.clear(); weatherError = ''; await setKeepAwake(false); wakeStatus = 'Not active';
+      store.replace(data); weatherClient.clear(); weatherError = '';
+      try { clearAppleWeather(browserStorage); } catch { /* Optional weather cache. */ }
+      await setKeepAwake(false); wakeStatus = 'Not active';
       closeDialog(); render(); notice('Backup restored. Timer paused; device permissions are off.');
     } catch (failure) { restoreFeedback.textContent = failure.message; }
   }, 'danger-button wide'));
@@ -486,9 +499,35 @@ async function applyWakeLock() {
   } catch (error) { wakeStatus = 'Unavailable'; notice(error.message, true); }
 }
 
+function appleWeatherEditor() {
+  openDialog('Import Apple Weather');
+  const form = element('form', undefined, 'stack');
+  form.append(element('p', 'In Shortcuts, use Get Current Weather. Copy three lines: Celsius temperature as a number, condition, and Current Date formatted as ISO 8601. Paste them here.', 'hint'));
+  const input = field(form, 'Shortcut output', 'textarea'); input.required = true; input.maxLength = 350;
+  const error = formError(form);
+  const save = element('button', 'Save weather reading', 'primary'); save.type = 'submit';
+  form.append(save); modalBody.append(form);
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    try {
+      saveAppleWeather(browserStorage, input.value);
+      weatherClient.clear();
+      renderWeather(); closeDialog(); notice('Apple Weather reading saved on this device.');
+    } catch (failure) { error.textContent = failure.message; }
+  });
+}
+
 function renderWeather() {
   const location = store.state.settings.weather;
-  if (!location) { $('ambient-weather').textContent = 'Weather is off'; $('ambient-weather-time').textContent = ''; return; }
+  const apple = readAppleWeather(browserStorage);
+  $('ambient-conditions').hidden = !apple && !location;
+  if (apple) {
+    const time = new Date(apple.observedAt).toLocaleString('en', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    $('ambient-weather').textContent = `${apple.temperature} °C · ${apple.condition}`;
+    $('ambient-weather-time').textContent = `Apple Weather · Last reading ${time}`;
+    return;
+  }
+  if (!location) return;
   const cached = weatherClient.cached(location);
   if (!cached) { $('ambient-weather').textContent = location.label; $('ambient-weather-time').textContent = weatherError || 'Waiting for weather…'; return; }
   $('ambient-weather').textContent = `${Math.round(cached.temperature)}°C · ${weatherDescription(cached.code)} · ${location.label}`;
@@ -498,7 +537,7 @@ function renderWeather() {
 }
 async function refreshWeather() {
   const location = store.state.settings.weather;
-  if (!location || document.hidden) return;
+  if (!location || document.hidden || readAppleWeather(browserStorage)) return;
   if (!navigator.onLine) { weatherError = 'Offline. Weather will update when connected.'; renderWeather(); return; }
   try { await weatherClient.refresh(location); weatherError = ''; }
   catch { weatherError = 'Weather unavailable. Last-known conditions are kept when available.'; }
@@ -547,6 +586,7 @@ document.querySelectorAll('[data-view]').forEach(node => node.addEventListener('
 $('activity-add').addEventListener('click', () => activityEditor());
 $('activities-manage').addEventListener('click', manageActivities);
 $('note-add').addEventListener('click', () => noteEditor());
+$('quick-note').addEventListener('click', () => noteEditor());
 $('filter-pending').addEventListener('click', () => { filter = 'pending'; activityPage = 0; render(); });
 $('filter-done').addEventListener('click', () => { filter = 'done'; activityPage = 0; render(); });
 $('activity-prev').addEventListener('click', () => { activityPage--; render(); if ($('activity-prev').disabled) $('activity-next').focus(); });
@@ -558,7 +598,10 @@ $('setup-open').addEventListener('click', showSetup);
 $('modal-close').addEventListener('click', closeDialog);
 modal.addEventListener('close', () => { lastInteraction = Date.now(); if (previousFocus?.isConnected) previousFocus.focus(); });
 $('ambient-open').addEventListener('click', enterAmbient);
-$('ambient').addEventListener('click', exitAmbient);
+$('ambient').addEventListener('click', () => {
+  exitAmbient();
+  if (view !== 'today') navigate('today');
+});
 $('ambient').addEventListener('keydown', event => { if (event.key === 'Escape') exitAmbient(); });
 $('timer-pause').addEventListener('click', () => commit(next => {
   if (!next.timer) return;

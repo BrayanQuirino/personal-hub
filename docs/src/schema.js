@@ -17,6 +17,22 @@ function list(value, limit) { return Array.isArray(value) && value.length <= lim
 function unique(items, key) { return new Set(items.map(key)).size === items.length; }
 function category(value) { return CATEGORIES.includes(value); }
 
+export function parseAppleWeatherReading(input, now = Date.now()) {
+  if (typeof input !== 'string' || input.length > 350) throw new Error('Paste the three lines from your weather shortcut.');
+  const lines = input.trim().split(/\r?\n/).map(line => line.trim());
+  const [degrees, condition, date] = lines;
+  if (lines.length !== 3 || !/^[−-]?\d+(?:[.,]\d+)?$/.test(degrees) || !text(condition, 80) ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})$/.test(date)) {
+    throw new Error('Use temperature in Celsius without units, condition, and ISO 8601 date on separate lines.');
+  }
+  const temperature = Number(degrees.replace('−', '-').replace(',', '.'));
+  const observedAt = Date.parse(date);
+  if (!number(temperature, -100, 70) || !timestamp(observedAt) || observedAt > now + 300000) {
+    throw new Error('Check the temperature and date in your weather shortcut.');
+  }
+  return { temperature, condition, observedAt };
+}
+
 /** Reconstruct known fields only. Never merge imported objects into live state. */
 export function validateState(input) {
   requireValue(object(input) && input.app === 'personal-hub' && input.version === 1, 'unsupported format or version.');

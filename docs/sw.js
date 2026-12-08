@@ -1,10 +1,10 @@
 /* Change VERSION whenever any shell file changes. Never cache personal data or weather requests. */
 const PREFIX = `personal-hub-shell:${new URL(self.registration.scope).pathname}:`;
-const VERSION = `${PREFIX}v3`;
+const VERSION = `${PREFIX}v4`;
 const FILES = [
   './', './index.html', './styles.css', './manifest.webmanifest',
   './src/app.js', './src/domain.js', './src/schema.js', './src/storage.js', './src/platform.js', './src/weather.js',
-  './assets/icon.svg', './assets/icon-192.png', './assets/icon-512.png', './assets/apple-touch-icon.png'
+  './assets/icon.svg', './assets/icon-192.png', './assets/icon-512.png', './assets/apple-touch-icon.png', './assets/ambient-lake.webp'
 ];
 const SHELL_URLS = new Set(FILES.map(file => new URL(file, self.registration.scope).href));
 

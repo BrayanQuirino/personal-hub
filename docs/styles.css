@@ -61,3 +61,74 @@
 }
 
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+:root{--bg:#151619;--surface:#23252b;--line:#3b3d42;--muted:#c2c4cb;--accent:#d9ddd6;--accent-ink:#191b20}
+[data-category="Personal"]{--activity-tone:#dfb1c0}
+[data-category="Learning"]{--activity-tone:#bfb4eb}
+[data-category="Work"]{--activity-tone:#adc4e3}
+[data-category="Health"]{--activity-tone:#a6cfb0}
+[data-category="Home"]{--activity-tone:#e3c18e}
+[data-category="Projects"]{--activity-tone:#e4ab98}
+.today-title{margin:0 0 4px;font-size:26px;letter-spacing:-.5px}
+.progress-card{display:grid;grid-template-columns:1fr auto;gap:4px 8px;padding:4px 0 8px;margin:0 0 8px;border:0;background:none}
+.progress-card .eyebrow,.progress-number{font-size:13px;line-height:1.4;letter-spacing:0;margin:0;color:var(--muted)}
+.progress-card progress{grid-column:1 / -1;width:100%;height:5px;border:0;border-radius:4px;overflow:hidden;accent-color:var(--accent);background:#36383e}
+.progress-card progress::-webkit-progress-bar{background:#36383e}
+.progress-card progress::-webkit-progress-value{background:var(--accent)}
+.activity-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.activity-card{display:grid;gap:4px;background:none;border:0;padding:0}
+.activity-detail,.today-create{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  min-height:70px;padding:9px 14px;border:1px solid #ffffff55;border-radius:16px;
+  background:linear-gradient(145deg,#ffffff38,transparent 75%),var(--activity-tone,var(--accent));
+  color:var(--accent-ink);box-shadow:inset 0 1px 0 #ffffff65,0 4px 10px #0004;
+}
+.activity-copy{min-width:0}
+.activity-name{font-size:17px;font-weight:600}
+.activity-meta{margin:0 0 2px;font-size:12px;color:#34303b}
+.activity-arrow{color:inherit;font-size:24px}
+.activity-card.is-done{opacity:1}
+.activity-complete{min-height:44px;padding:6px 10px}
+.activity-detail:active,.today-create:active,.today-shortcuts button:active{filter:brightness(1.12);transform:translateY(1px)}
+.today-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.today-shortcuts button,.activity-complete,.icon-button{
+  background:linear-gradient(165deg,#ffffff16,#ffffff04),var(--surface);
+  border-color:#ffffff26;box-shadow:inset 0 1px 0 #ffffff21,0 3px 8px #0004;
+}
+.today-shortcuts button{min-height:62px;border-radius:15px;text-align:left;padding-inline:12px}
+.focus-card{background:linear-gradient(160deg,#ffffff11,transparent),var(--surface);border-color:var(--activity-tone);margin-bottom:8px}
+.focus-time,.focus-header .eyebrow{color:var(--activity-tone)}
+.focus-time{font-family:ui-monospace,monospace}
+.focus-card .primary{background:var(--activity-tone)}
+.top-nav{justify-content:space-between;gap:4px;margin:10px 0 0;border-top:1px solid var(--line);border-bottom:0}
+.top-nav button{flex:1;min-width:0;min-height:44px}
+.top-nav .assistant-nav{margin-left:0}
+.ambient{
+  background:linear-gradient(#0a122438,#0a12242b 60%,#0a122477),#141a28 url('./assets/ambient-lake.webp') center 60% / cover no-repeat;
+  color:#f9faff;display:grid;grid-template-rows:1fr auto;
+  padding:max(16px,env(safe-area-inset-top)) 20px max(22px,env(safe-area-inset-bottom));
+  gap:12px;text-shadow:0 2px 8px #070e1d9c;
+}
+.ambient-readout{display:grid;justify-items:center;align-content:center;gap:8px;min-width:0}
+.ambient-date{font-size:17px;letter-spacing:0}
+.ambient-time{font-size:clamp(50px,min(22vw,22dvh),130px);line-height:1;font-weight:500;font-variant-numeric:tabular-nums}
+.ambient-conditions,.ambient-timer,.ambient-return{
+  display:grid;justify-items:center;gap:1px;background:linear-gradient(150deg,#ffffff22,#ffffff09),#202d4ad2;
+  border:1px solid #eef4ff47;border-radius:20px;padding:5px 12px;text-shadow:none;overflow-wrap:anywhere;
+}
+.ambient-weather{font-size:16px}
+.ambient-conditions .hint{color:#e0e6f3}
+.ambient-timer{color:var(--activity-tone);font-size:14px}
+.ambient-return{position:static;justify-self:center;align-items:center;min-height:44px;padding-inline:18px;color:inherit;font-size:14px;letter-spacing:0}
+
+@media (max-width:600px) and (orientation:portrait){
+  .app-shell{background:radial-gradient(ellipse at 100% 0%,#292b31,transparent 62%),var(--bg)}
+  .activity-list{padding:2px 1px;gap:6px}
+  .today-create,.activity-detail{min-height:66px}
+  .activity-controls .secondary{min-height:44px;padding:6px 10px}
+  .today-shortcuts button{min-height:55px}
+  .has-timer .activity-controls,.has-timer .activity-list,.has-timer .activity-pages{display:none}
+  .app-footer{display:none}
+  .top-nav{margin:4px 0 0;overflow:visible}
+  .top-nav button{font-size:13px}
+}

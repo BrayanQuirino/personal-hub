@@ -69,7 +69,9 @@ Sin cuentas propias, telemetría, cookies de seguimiento ni envíos automáticos
 
 `localStorage` guarda un snapshot validado bajo `personal-hub:state:v1`. El almacenamiento **no está cifrado por la aplicación** ni sincronizado entre dispositivos o distintas instalaciones del navegador. iOS puede eliminarlo: exporta a Archivos regularmente. Los respaldos contienen tus datos en texto claro y no deben subirse al repositorio.
 
-El clima está apagado inicialmente. Al habilitarlo, se envían coordenadas redondeadas a dos decimales a Open-Meteo; el servicio recibe también la IP. La consulta se hace como máximo cada 30 minutos tras una respuesta correcta, con reintentos fallidos separados por al menos un minuto. La atribución y fecha de observación se muestran en pantalla. Las condiciones en caché se identifican como últimas conocidas cuando corresponde.
+El clima está apagado inicialmente. Puedes importar una lectura de Apple Weather mediante Atajos. Hub la guarda en el dispositivo y muestra la fecha de la última lectura. El dato se renueva al importar otra lectura. [Configurar el Atajo](guides/IPHONE.md#apple-weather-mediante-atajos).
+
+Si habilitas Open-Meteo, se envían coordenadas redondeadas a dos decimales y el servicio recibe también la IP. La consulta se hace como máximo cada 30 minutos tras una respuesta correcta y los reintentos fallidos se separan por al menos un minuto. Hub muestra la atribución y fecha de observación e identifica las condiciones en caché como últimas conocidas cuando corresponde. Una lectura importada de Apple tiene prioridad y suspende nuevas consultas a Open-Meteo.
 
 Restaurar un respaldo requiere confirmación, pausa cualquier temporizador importado y desactiva clima, audio y Wake Lock hasta volver a configurarlos. No se borran datos personales al actualizar los archivos offline.
 

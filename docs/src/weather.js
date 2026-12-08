@@ -1,6 +1,28 @@
+import { parseAppleWeatherReading } from './schema.js';
+
 const CACHE_KEY = 'personal-hub:weather:v1';
+const APPLE_CACHE_KEY = 'personal-hub:apple-weather:v1';
 const REFRESH_MS = 30 * 60000;
 const cacheKey = location => `${location.latitude.toFixed(2)},${location.longitude.toFixed(2)}`;
+
+export function readAppleWeather(storage) {
+  try {
+    const input = storage.getItem(APPLE_CACHE_KEY);
+    return input === null ? null : parseAppleWeatherReading(input);
+  } catch { return null; }
+}
+
+export function saveAppleWeather(storage, input) {
+  const reading = parseAppleWeatherReading(input);
+  if (reading.observedAt < (readAppleWeather(storage)?.observedAt ?? 0)) {
+    throw new Error('This reading is older than the saved reading.');
+  }
+  storage.setItem(APPLE_CACHE_KEY, input.trim());
+}
+
+export function clearAppleWeather(storage) {
+  storage.removeItem(APPLE_CACHE_KEY);
+}
 
 export function weatherDescription(code) {
   if (code === 0) return 'Clear sky';

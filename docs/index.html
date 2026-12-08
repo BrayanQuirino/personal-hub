@@ -34,18 +34,13 @@
     <div id="update-banner" class="banner" hidden><span>An update is ready.</span><button type="button" id="update-install" class="text-button">Refresh safely</button></div>
     <div id="storage-fault" class="banner danger" role="alert" hidden></div>
     <p id="notice" class="notice" role="status" aria-live="polite" aria-atomic="true"></p>
-    <nav class="top-nav" aria-label="Main navigation">
-      <button type="button" data-view="today" aria-current="page">Today</button>
-      <button type="button" data-view="insights">Insights</button>
-      <button type="button" data-view="notes">Notes</button>
-      <button type="button" id="assistant-open" class="assistant-nav">Assistant <span aria-hidden="true">↗</span></button>
-    </nav>
     <main id="content" tabindex="-1">
       <section id="today-view" aria-labelledby="today-title">
-        <h1 id="today-title" class="sr-only">Today</h1>
+        <h1 id="today-title" class="today-title">Today</h1>
         <section class="progress-card" aria-label="Today's progress">
-          <div><p class="eyebrow" id="date-label"></p><p class="progress-number"><span id="done-count">0</span><span class="progress-total" id="total-count"> / 0</span> <span class="progress-label">done</span></p></div>
-          <div class="progress-ring" id="progress-ring" role="img" aria-label="No activities yet"><div><strong id="progress-percent">0<span>%</span></strong><span class="ring-label">complete</span></div></div>
+          <p class="eyebrow" id="date-label"></p>
+          <p class="progress-number"><span id="done-count">0</span><span id="total-count"> of 0</span> done</p>
+          <progress id="daily-progress" aria-label="Activities complete" max="100" value="0"></progress>
         </section>
         <section id="active-timer" class="focus-card" aria-label="Active focus timer" hidden>
           <div class="focus-header"><span class="eyebrow" id="timer-state">FOCUS SESSION</span><span class="live-dot" aria-hidden="true"></span></div>
@@ -53,9 +48,9 @@
           <div class="button-row"><button type="button" id="timer-pause" class="secondary">Pause</button><button type="button" id="timer-finish" class="primary">Save time</button><button type="button" id="timer-discard" class="text-button">Discard</button></div>
           <p class="hint" id="timer-hint"></p>
         </section>
-        <div class="activity-controls">
-          <div class="activities-heading"><h2>Activities</h2><button type="button" id="activity-add" class="add-button" aria-label="Add an activity">+ New</button></div>
-          <div class="list-toolbar"><div class="segmented" role="group" aria-label="Activity status"><button type="button" id="filter-pending" aria-pressed="true">Pending</button><button type="button" id="filter-done" aria-pressed="false">Done</button></div><button type="button" id="activities-manage" class="text-button">All activities</button></div>
+        <div id="activity-controls" class="activity-controls">
+          <div class="segmented" role="group" aria-label="Activity status"><button type="button" id="filter-pending" aria-pressed="true">Pending</button><button type="button" id="filter-done" aria-pressed="false">Done</button></div>
+          <button type="button" id="activity-add" class="secondary">New activity <span aria-hidden="true">+</span></button>
         </div>
         <div class="activity-list" id="activity-list"></div>
         <nav id="activity-pages" class="activity-pages" aria-label="Activity pages" hidden>
@@ -63,15 +58,31 @@
           <span id="activity-page" class="muted" aria-live="polite"></span>
           <button type="button" id="activity-next" class="text-button">Next</button>
         </nav>
+        <div class="today-shortcuts">
+          <button type="button" id="quick-note" class="secondary">Write a note</button>
+          <button type="button" id="activities-manage" class="secondary">All activities</button>
+        </div>
       </section>
       <section id="insights-view" aria-labelledby="insights-title" hidden><h1 id="insights-title" class="sr-only">Insights</h1><div id="insights-content"></div></section>
       <section id="notes-view" aria-labelledby="notes-title" hidden><div class="section-heading"><h1 id="notes-title" class="sr-only">Notes</h1><button type="button" id="note-add" class="primary">+ New note</button></div><div id="notes-list" class="notes-list"></div></section>
     </main>
+    <nav class="top-nav" aria-label="Main navigation">
+      <button type="button" data-view="today" aria-current="page">Today</button>
+      <button type="button" data-view="insights">Insights</button>
+      <button type="button" data-view="notes">Notes</button>
+      <button type="button" id="assistant-open" class="assistant-nav">Assistant</button>
+    </nav>
     <footer class="app-footer"><span id="connection-status"><i aria-hidden="true"></i> Saved on this device</span><button type="button" id="setup-open" class="text-button">iPhone setup</button></footer>
   </div>
   <dialog id="modal" aria-labelledby="modal-title"><div class="modal-header"><h2 id="modal-title"></h2><button type="button" id="modal-close" class="icon-button" aria-label="Close dialog">×</button></div><div id="modal-content"></div></dialog>
   <button type="button" id="ambient" class="ambient" hidden aria-label="Return to Personal Hub">
-    <span id="ambient-date" class="ambient-date"></span><span id="ambient-time" class="ambient-time"></span><span id="ambient-weather" class="ambient-weather">Weather is off</span><span id="ambient-weather-time" class="hint"></span><span id="ambient-timer" class="ambient-timer"></span><span class="ambient-return">Tap anywhere to return</span>
+    <span class="ambient-readout">
+      <span id="ambient-date" class="ambient-date"></span>
+      <span id="ambient-time" class="ambient-time"></span>
+      <span id="ambient-conditions" class="ambient-conditions" hidden><span id="ambient-weather" class="ambient-weather"></span><span id="ambient-weather-time" class="hint"></span></span>
+      <span id="ambient-timer" class="ambient-timer" hidden></span>
+    </span>
+    <span class="ambient-return">Back to Today</span>
   </button>
   <noscript><p class="noscript">Personal Hub needs JavaScript. Enable it in Safari settings and reload.</p></noscript>
 </body>

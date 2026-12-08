@@ -52,6 +52,19 @@ Wake Lock está sujeto a soporte, modo de batería y permisos. En apps instalada
 
 ## Clima
 
+### Apple Weather mediante Atajos
+
+1. En Atajos, crea **Hub Weather**. Añade **Obtener clima actual** para tu ubicación actual o para la misma ciudad que consultas en Clima.
+2. Obtén los detalles **Temperatura** y **Condición** del resultado. Configura el iPhone en Celsius o convierte la temperatura a Celsius en el Atajo. Usa **Obtener números de la entrada** para conservar solo el valor numérico de la temperatura.
+3. Añade **Fecha actual** y **Dar formato a fecha** con formato **ISO 8601**. En una acción **Texto** coloca las tres variables en líneas separadas, en este orden: número en Celsius, condición y fecha con hora y zona. Añade **Copiar al portapapeles**.
+4. Ejecuta el Atajo. En la misma instalación de Hub que usas a diario, abre **Settings → Import Apple Weather**, pega el texto y toca **Save weather reading**.
+
+Hub muestra el valor recibido y la fecha de la última lectura. Actualízalo ejecutando el Atajo y pegando una lectura nueva. Compara la misma ubicación y unidad en Clima al hacer la primera prueba. El texto de la condición conserva el idioma recibido del Atajo. El dato se guarda en ese navegador o instalación de pantalla de inicio y queda fuera de los respaldos.
+
+Mientras exista una lectura de Apple, Hub le da prioridad y deja de consultar Open-Meteo. **Settings → Clear Apple Weather reading** elimina esa lectura y recupera Open-Meteo si lo habías habilitado.
+
+### Open-Meteo
+
 Inicialmente está apagado. En Settings indica una etiqueta y coordenadas o pulsa Use my approximate location. Ese botón solicita permiso de ubicación al sistema, pero no habilita la consulta por sí mismo. Marca Enable weather y guarda para enviar coordenadas aproximadas a Open-Meteo. No requiere cuenta ni clave; el servicio recibe la IP.
 
 La app consulta solo mientras está visible, conserva la última observación y muestra su fecha. Al apagar el clima se cancela la consulta pendiente y se elimina su caché. No hay garantía de datos nuevos sin conexión.
