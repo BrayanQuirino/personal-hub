@@ -123,6 +123,20 @@
 .birthday-banner{width:100%;min-height:44px;flex-shrink:0;text-align:left}
 .birthday-banner span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .birthday-banner span:last-child{flex:none;font-weight:600}
+.today-starter{width:100%;margin-top:8px}
+.calendar-view{padding-bottom:10px}
+.calendar-heading,.calendar-month{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.calendar-heading{margin-bottom:4px}
+.calendar-month h2,.calendar-agenda h2{font-size:16px}
+.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));margin:4px 0 10px}
+.calendar-weekday{padding:6px 0;text-align:center;color:var(--muted);font-size:11px}
+.calendar-day{position:relative;display:grid;place-items:center;min-height:44px;padding:0;border:1px solid transparent;border-radius:11px}
+.calendar-day[aria-current=date]{border-color:var(--line)}
+.calendar-day[aria-pressed=true]{background:linear-gradient(145deg,#ffffff38,transparent 75%),var(--accent);color:var(--accent-ink)}
+.calendar-birthday-dot{position:absolute;bottom:4px;width:6px;height:6px;border-radius:50%;background:#dfb1c0}
+.calendar-day[aria-pressed=true] .calendar-birthday-dot{background:#844858}
+.calendar-entry{display:grid;gap:3px;margin-top:6px;padding:8px 10px;border-radius:12px;border-inline-start:3px solid var(--activity-tone,var(--accent));background:linear-gradient(165deg,#ffffff16,#ffffff04),var(--surface);overflow-wrap:anywhere}
+.calendar-birthday{--activity-tone:#dfb1c0}
 
 @media (max-width:600px) and (orientation:portrait){
   .app-shell{background:radial-gradient(ellipse at 100% 0%,#292b31,transparent 62%),var(--bg)}
@@ -135,3 +149,5 @@
   .top-nav{margin:4px 0 0;overflow:visible}
   .top-nav button{font-size:13px}
 }
+
+@media (max-width:340px){.calendar-grid{margin-inline:-9px}}

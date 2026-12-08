@@ -1,4 +1,4 @@
-import { addBirthdays, addRoutinePlan, birthdayMessages, CATEGORIES, MAX_REPEAT_DAYS, dayKey, validDay, scheduleOn, rowsForDate, saveActivity, toggleCompletion, toggleArchive,
+import { addBirthdays, addDays, addRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, CATEGORIES, MAX_REPEAT_DAYS, dayKey, parseDay, validDay, scheduleOn, rowsForDate, saveActivity, toggleCompletion, toggleArchive,
   createTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats, uid } from './domain.js';
 import { MAX_BACKUP_BYTES, decodeBackup, encodeBackup, parseBirthdayList, parseRoutinePlan } from './schema.js';
 import { createStore, STORAGE_KEY } from './storage.js';
@@ -19,6 +19,12 @@ let view = 'today', filter = 'pending', lastDay = dayKey(), lastInteraction = Da
 const mobilePortrait = window.matchMedia('(max-width: 600px) and (orientation: portrait)');
 let activityPage = 0;
 let manageCategory = '';
+let calendarDate = dayKey();
+const WEEKLY_ROUTINE = [
+  'Daily | 30 | Learning | Practice English',
+  'Sat | 45 | Home | Buy groceries',
+  ...['Mon', 'Tue', 'Thu', 'Sat'].map(day => `${day} | 120 | Projects | Project focus block`)
+].join('\n');
 let fieldCount = 0, previousFocus = null, ambientFocus = null, weatherError = '';
 let period = 'month', periodDate = dayKey().slice(0, 7), wakeStatus = 'Not active';
 let workerRegistration = null, refreshRequested = false, processingTimer = false, failedTimerId = null;
@@ -92,11 +98,13 @@ function render() {
   $('storage-fault').textContent = store.fault ?? '';
   const birthdays = birthdayMessages(state.birthdays);
   $('birthday-banner').hidden = !birthdays.length;
-  $('birthday-message').textContent = birthdays.length ? `Birthday · ${birthdays[0].name}` : '';
+  const nextBirthday = birthdays[0];
+  $('birthday-message').textContent = nextBirthday ? `${formatDate(nextBirthday.date)} · Birthday · ${nextBirthday.name}` : '';
   $('birthday-more').textContent = birthdays.length > 1 ? `+${birthdays.length - 1}` : 'View';
   $('connection-status').replaceChildren(element('i'), document.createTextNode(store.fault ? 'Storage needs attention' : navigator.onLine ? 'Saved on this device' : 'Offline · saved on this device'));
   $('date-label').textContent = new Date().toLocaleDateString('en', { weekday: 'long', month: 'short', day: 'numeric' });
   const rows = rowsForDate(state, dayKey(), true), done = rows.filter(row => row.done).length;
+  $('starter-plan').hidden = state.activities.length > 0;
   if (!rows.length) filter = 'pending';
   $('activity-controls').hidden = !rows.length;
   const percent = rows.length ? Math.round(done / rows.length * 100) : 0;
@@ -139,12 +147,13 @@ function render() {
   renderTimer();
   if (view === 'insights') renderInsights();
   if (view === 'notes') renderNotes();
+  if (view === 'calendar') renderCalendar();
   renderWeather();
 }
 
 function navigate(next) {
   view = next;
-  for (const item of ['today', 'insights', 'notes']) $(`${item}-view`).hidden = item !== next;
+  for (const item of ['today', 'calendar', 'insights', 'notes']) $(`${item}-view`).hidden = item !== next;
   document.querySelectorAll('[data-view]').forEach(node => {
     if (node.dataset.view === next) node.setAttribute('aria-current', 'page'); else node.removeAttribute('aria-current');
   });
@@ -152,6 +161,68 @@ function navigate(next) {
   const content = $('content');
   content.scrollTop = 0;
   content.focus();
+}
+
+function renderCalendar() {
+  const state = store.state, today = dayKey(), month = calendarDate.slice(0, 7);
+  const year = Number(month.slice(0, 4));
+  const dates = new Map();
+  for (const birthday of state.birthdays ?? []) {
+    const date = birthdayDate(birthday, year);
+    if (!dates.has(date)) dates.set(date, []);
+    dates.get(date).push(birthday.name);
+  }
+  $('calendar-month-label').textContent = parseDay(calendarDate).toLocaleDateString('en', { month: 'long', year: 'numeric' });
+  $('calendar-prev').disabled = month === '2000-01';
+  $('calendar-next').disabled = month === '2100-12';
+  const grid = $('calendar-days');
+  grid.replaceChildren(...['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => element('span', day, 'calendar-weekday')));
+  for (const date of calendarMonthDays(month)) {
+    if (!date) { grid.append(element('span')); continue; }
+    const tile = button(String(Number(date.slice(-2))), () => {
+      calendarDate = date;
+      renderCalendar();
+      grid.querySelector('[aria-pressed="true"]').focus();
+    }, 'calendar-day');
+    const count = dates.get(date)?.length ?? 0;
+    tile.setAttribute('aria-pressed', String(date === calendarDate));
+    if (date === today) tile.setAttribute('aria-current', 'date');
+    tile.setAttribute('aria-label', `${parseDay(date).toLocaleDateString('en', { dateStyle: 'full' })}${count ? `, ${count} ${count === 1 ? 'birthday' : 'birthdays'}` : ''}`);
+    if (count) {
+      const mark = element('span', undefined, 'calendar-birthday-dot');
+      mark.setAttribute('aria-hidden', 'true');
+      tile.append(mark);
+    }
+    grid.append(tile);
+  }
+  $('calendar-day-label').textContent = parseDay(calendarDate).toLocaleDateString('en', { weekday: 'long', month: 'short', day: 'numeric' });
+  const agenda = $('calendar-agenda');
+  agenda.replaceChildren();
+  const names = dates.get(calendarDate) ?? [];
+  const rows = rowsForDate(state, calendarDate);
+  for (const name of names) {
+    const entry = element('div', undefined, 'calendar-entry calendar-birthday');
+    entry.append(element('span', name), element('span', 'Birthday', 'muted'));
+    agenda.append(entry);
+  }
+  for (const row of rows) {
+    const entry = element('div', undefined, 'calendar-entry');
+    entry.dataset.category = row.activity.category;
+    const details = [row.activity.category, row.schedule ? `${row.schedule.minutes} min` : '', row.done ? 'Done' : ''].filter(Boolean);
+    entry.append(element('span', row.activity.title), element('span', details.join(' · '), 'muted'));
+    agenda.append(entry);
+  }
+  if (!names.length && !rows.length) agenda.append(element('p', 'Nothing scheduled.', 'muted list-empty'));
+}
+
+function moveCalendarMonth(direction) {
+  const starts = `${calendarDate.slice(0, 7)}-01`;
+  const next = direction < 0 ? `${addDays(starts, -1).slice(0, 7)}-01` : `${addDays(starts, 32).slice(0, 7)}-01`;
+  if (!validDay(next)) return;
+  calendarDate = dayKey().slice(0, 7) === next.slice(0, 7) ? dayKey() : next;
+  renderCalendar();
+  const control = $(direction < 0 ? 'calendar-prev' : 'calendar-next');
+  if (control.disabled) $(direction < 0 ? 'calendar-next' : 'calendar-prev').focus();
 }
 
 function activityEditor(id) {
@@ -243,7 +314,8 @@ function activityDetails(id, date) {
 
 function manageActivities() {
   openDialog('All activities');
-  modalBody.append(button('Import routine plan', importRoutinePlan, 'text-button'));
+  modalBody.append(button('Add weekly routine', () => importRoutinePlan(WEEKLY_ROUTINE), 'secondary'),
+    button('Import routine plan', () => importRoutinePlan(), 'text-button'));
   if (!store.state.activities.length) { empty(modalBody, 'No activities yet.', 'Your scheduled and archived activities will appear here.', button('New activity', () => activityEditor(), 'primary')); return; }
   modalBody.append(button('+ New activity', () => activityEditor(), 'primary'));
   const filter = choice(modalBody, 'Category', [['', 'All categories'], ...CATEGORIES.map(category => [category, category])], manageCategory);
@@ -280,11 +352,11 @@ function manageActivities() {
   applyCategory();
 }
 
-function importText(title, instructions, label, maxLength, onImport) {
+function importText(title, instructions, label, maxLength, onImport, value = '') {
   openDialog(title);
   const form = element('form', undefined, 'stack');
   form.append(element('p', instructions, 'hint'));
-  const input = field(form, 'Paste text', 'textarea');
+  const input = field(form, 'Plan or list', 'textarea', value);
   input.required = true; input.maxLength = maxLength;
   const error = formError(form);
   const save = element('button', label, 'primary'); save.type = 'submit';
@@ -296,7 +368,7 @@ function importText(title, instructions, label, maxLength, onImport) {
   });
 }
 
-function importRoutinePlan() {
+function importRoutinePlan(prefill = '') {
   importText('Import routine plan', 'One activity per line: Daily or Mon–Sun | minutes | category | activity name. Existing matching routines are skipped.',
     'Add routines', 12000, (input, error) => {
       const plan = parseRoutinePlan(input);
@@ -304,7 +376,7 @@ function importRoutinePlan() {
       if (!commit(next => { added = addRoutinePlan(next, plan); }, '')) { error.textContent = $('notice').textContent; return; }
       notice(added ? `Added ${added} ${added === 1 ? 'activity' : 'activities'}.` : 'These routines are already in Hub.');
       manageActivities();
-    });
+    }, prefill);
 }
 
 function importBirthdays() {
@@ -704,6 +776,10 @@ async function registerOffline() {
 document.querySelectorAll('[data-view]').forEach(node => node.addEventListener('click', () => navigate(node.dataset.view)));
 $('activity-add').addEventListener('click', () => activityEditor());
 $('activities-manage').addEventListener('click', manageActivities);
+$('starter-plan').addEventListener('click', () => importRoutinePlan(WEEKLY_ROUTINE));
+$('calendar-prev').addEventListener('click', () => moveCalendarMonth(-1));
+$('calendar-next').addEventListener('click', () => moveCalendarMonth(1));
+$('calendar-birthdays').addEventListener('click', showBirthdays);
 $('birthday-banner').addEventListener('click', showBirthdays);
 $('note-add').addEventListener('click', () => noteEditor());
 $('quick-note').addEventListener('click', () => noteEditor());

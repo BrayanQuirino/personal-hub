@@ -65,12 +65,26 @@
           <button type="button" id="quick-note" class="secondary">Write a note</button>
           <button type="button" id="activities-manage" class="secondary">All activities</button>
         </div>
+        <button type="button" id="starter-plan" class="secondary today-starter" hidden>Add weekly routine</button>
+      </section>
+      <section id="calendar-view" class="calendar-view" aria-labelledby="calendar-title" hidden>
+        <div class="calendar-heading"><h1 id="calendar-title" class="today-title">Calendar</h1><button type="button" id="calendar-birthdays" class="secondary">Birthdays</button></div>
+        <div class="calendar-month">
+          <button type="button" id="calendar-prev" class="icon-button" aria-label="Previous month">‹</button>
+          <h2 id="calendar-month-label" aria-live="polite"></h2>
+          <button type="button" id="calendar-next" class="icon-button" aria-label="Next month">›</button>
+        </div>
+        <div id="calendar-days" class="calendar-grid" role="group" aria-label="Select a day"></div>
+        <section class="calendar-agenda" aria-labelledby="calendar-day-label">
+          <h2 id="calendar-day-label"></h2><div id="calendar-agenda" aria-live="polite"></div>
+        </section>
       </section>
       <section id="insights-view" aria-labelledby="insights-title" hidden><h1 id="insights-title" class="sr-only">Insights</h1><div id="insights-content"></div></section>
       <section id="notes-view" aria-labelledby="notes-title" hidden><div class="section-heading"><h1 id="notes-title" class="sr-only">Notes</h1><button type="button" id="note-add" class="primary">+ New note</button></div><div id="notes-list" class="notes-list"></div></section>
     </main>
     <nav class="top-nav" aria-label="Main navigation">
       <button type="button" data-view="today" aria-current="page">Today</button>
+      <button type="button" data-view="calendar">Calendar</button>
       <button type="button" data-view="insights">Insights</button>
       <button type="button" data-view="notes">Notes</button>
       <button type="button" id="assistant-open" class="assistant-nav">Assistant</button>

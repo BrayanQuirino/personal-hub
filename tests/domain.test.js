@@ -1,7 +1,7 @@
 // Prepared for the user's local computer only. No CI or hosted execution.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addBirthdays, addRoutinePlan, birthdayMessages, dayKey, addDays, validDay, saveActivity, isDue, rowsForDate, toggleCompletion,
+import { addBirthdays, addRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, dayKey, addDays, validDay, saveActivity, isDue, rowsForDate, toggleCompletion,
   toggleArchive, createTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats } from '../docs/src/domain.js';
 import { decodeBackup, emptyState, encodeBackup, parseBirthdayList, parseRoutinePlan, validateState } from '../docs/src/schema.js';
 
@@ -33,12 +33,27 @@ test('birthday messages survive date changes, duplicate imports and backup resto
   const entry = parseBirthdayList('2026-12-08 | Test contact');
   addBirthdays(state, entry, '2026-12-07');
   addBirthdays(state, entry, '2026-12-10');
-  assert.equal(birthdayMessages(state.birthdays, '2026-12-07').length, 0);
+  assert.equal(birthdayMessages(state.birthdays, '2026-12-07')[0].date, '2026-12-08');
   assert.equal(birthdayMessages(state.birthdays, '2026-12-11')[0].date, '2026-12-08');
   state.birthdays[0].dismissedThrough = '2026-12-08';
   const restored = decodeBackup(encodeBackup(state));
   assert.equal(birthdayMessages(restored.birthdays, '2026-12-11').length, 0);
   assert.equal(birthdayMessages(restored.birthdays, '2027-12-08')[0].date, '2027-12-08');
+});
+
+test('birthdays appear five days ahead across the year boundary', () => {
+  const state = emptyState();
+  addBirthdays(state, parseBirthdayList('2027-01-02 | Test contact'), '2026-12-20');
+  assert.equal(birthdayMessages(state.birthdays, '2026-12-27').length, 0);
+  assert.equal(birthdayMessages(state.birthdays, '2026-12-28')[0].date, '2027-01-02');
+  assert.equal(birthdayDate({ monthDay: '02-29' }, 2027), '2027-02-28');
+});
+
+test('the month view aligns calendar days to a Monday-first week', () => {
+  const days = calendarMonthDays('2027-01');
+  assert.deepEqual(days.slice(0, 5), [null, null, null, null, '2027-01-01']);
+  assert.equal(days.at(-1), '2027-01-31');
+  assert.equal(calendarMonthDays('2028-02').at(-1), '2028-02-29');
 });
 
 test('routine imports keep separate weekdays and skip duplicates', () => {

@@ -2,6 +2,7 @@
 export const CATEGORIES = ['Personal', 'Learning', 'Work', 'Health', 'Home', 'Projects'];
 export const MAX_REPEAT_DAYS = 365;
 export const MAX_BIRTHDAYS = 500;
+export const BIRTHDAY_NOTICE_DAYS = 5;
 
 export function dayKey(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -38,20 +39,33 @@ export function birthdayKey(item) {
   return `${item.monthDay}/${item.name.normalize('NFC').toLowerCase()}`;
 }
 
+export function birthdayDate(birthday, year) {
+  const date = `${year}-${birthday.monthDay}`;
+  return birthday.monthDay === '02-29' && !validDay(date) ? `${year}-02-28` : date;
+}
+
 export function birthdayMessages(birthdays, today = dayKey()) {
   const messages = [];
+  const horizon = addDays(today, BIRTHDAY_NOTICE_DAYS);
   for (const birthday of birthdays ?? []) {
     const first = Math.max(Number(birthday.trackingFrom.slice(0, 4)), Number(birthday.dismissedThrough?.slice(0, 4) ?? 0));
-    const last = Number(today.slice(0, 4));
+    const last = Math.min(2100, Number(horizon.slice(0, 4)));
     for (let year = first; year <= last; year++) {
-      let date = `${year}-${birthday.monthDay}`;
-      if (birthday.monthDay === '02-29' && !validDay(date)) date = `${year}-02-28`;
-      if (date < birthday.trackingFrom || (birthday.dismissedThrough && date <= birthday.dismissedThrough) || date > today) continue;
+      const date = birthdayDate(birthday, year);
+      if (date < birthday.trackingFrom || (birthday.dismissedThrough && date <= birthday.dismissedThrough) || date > horizon) continue;
       messages.push({ ...birthday, date });
       break;
     }
   }
   return messages.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
+}
+
+export function calendarMonthDays(month) {
+  const first = `${month}-01`;
+  const weekday = (parseDay(first).getDay() + 6) % 7;
+  const days = [];
+  for (let date = first; date.slice(0, 7) === month; date = addDays(date, 1)) days.push(date);
+  return [...Array(weekday).fill(null), ...days];
 }
 
 export function uid() {
