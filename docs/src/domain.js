@@ -156,15 +156,24 @@ export function addRoutinePlan(state, plan, today = dayKey()) {
 }
 
 export function installWeeklyRoutine(state, today = dayKey()) {
-  if (state.weeklyRoutineInstalled) return 0;
-  const added = addRoutinePlan(state, [
-    { day: 'daily', minutes: 30, category: 'Learning', title: 'Practice English' },
-    { day: 'sat', minutes: 45, category: 'Home', title: 'Buy groceries' },
-    ...['mon', 'tue', 'thu', 'sat'].map(day => ({
-      day, minutes: 120, category: 'Projects', title: 'Betting focus block', previousTitle: 'Project focus block'
-    }))
-  ], today);
-  state.weeklyRoutineInstalled = true;
+  let added = 0;
+  if (!state.weeklyRoutineInstalled) {
+    added += addRoutinePlan(state, [
+      { day: 'daily', minutes: 30, category: 'Learning', title: 'Practice English' },
+      { day: 'sat', minutes: 45, category: 'Home', title: 'Buy groceries' },
+      ...['mon', 'tue', 'thu', 'sat'].map(day => ({
+        day, minutes: 120, category: 'Projects', title: 'Betting focus block', previousTitle: 'Project focus block'
+      }))
+    ], today);
+    state.weeklyRoutineInstalled = true;
+  }
+  if (!state.dailyBasicsInstalled) {
+    added += addRoutinePlan(state, [
+      { day: 'daily', minutes: 25, category: 'Health', title: 'Go for a walk' },
+      { day: 'daily', minutes: 15, category: 'Learning', title: 'Read' }
+    ], today);
+    state.dailyBasicsInstalled = true;
+  }
   return added;
 }
 

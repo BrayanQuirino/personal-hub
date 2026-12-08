@@ -8,6 +8,8 @@ Abre la dirección HTTPS publicada en Safari → Compartir → Agregar a pantall
 
 Safari y las instalaciones en pantalla de inicio pueden tener almacenes separados. Usa una sola instalación principal; si cambias de una a otra, exporta y restaura. No hay sincronización en la nube.
 
+Un enlace de plan de Personal Hub permite revisar y añadir varias rutinas a la vez con **Add routines**. Si Safari abre el enlace en una instalación distinta de la que usas, copia el enlace y pégalo en **All activities → Import routine plan** desde tu icono habitual. Los nombres del plan viajan en el fragmento del enlace y el sitio los procesa en el dispositivo.
+
 En vertical, Today usa la altura visible de Safari (`100dvh` cuando está disponible). Las barras del navegador reducen esa altura frente a la instalación desde la pantalla de inicio. Las actividades aparecen en dos columnas de cuadros. Si necesitas ver más, desplázate dentro del área central. El menú inferior queda visible.
 
 Usa las flechas junto a la fecha para revisar la agenda de otros días. Toca **Today** en el menú inferior para volver al día actual. Los controles para completar actividades e iniciar sesiones están disponibles en el día actual.

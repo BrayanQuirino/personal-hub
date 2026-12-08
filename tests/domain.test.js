@@ -67,13 +67,22 @@ test('routine imports keep separate weekdays and skip duplicates', () => {
 
 test('the weekly routine is installed once and preserves existing activities', () => {
   const { state, activity } = fixture();
-  assert.equal(installWeeklyRoutine(state, '2026-12-07'), 6);
+  assert.equal(installWeeklyRoutine(state, '2026-12-07'), 8);
   const restored = decodeBackup(encodeBackup(state));
   assert.equal(installWeeklyRoutine(restored, '2026-12-08'), 0);
   assert.equal(restored.activities[0].id, activity.id);
   const minutes = restored.activities.filter(item => item.category === 'Projects')
     .reduce((sum, item) => sum + item.schedules[0].minutes, 0);
   assert.equal(minutes, 480);
+});
+
+test('installing the daily additions on an existing routine adds only walking and reading', () => {
+  const state = emptyState();
+  state.weeklyRoutineInstalled = true;
+  assert.equal(installWeeklyRoutine(state, '2026-12-07'), 2);
+  const rows = rowsForDate(state, '2026-12-08');
+  assert.deepEqual(rows.map(row => [row.activity.title, row.schedule.minutes]), [['Go for a walk', 25], ['Read', 15]]);
+  assert.equal(installWeeklyRoutine(validateState(state), '2026-12-08'), 0);
 });
 
 test('Apple Contacts exports retain only names and full or yearless birthday dates', () => {

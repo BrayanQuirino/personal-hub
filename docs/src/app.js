@@ -386,14 +386,33 @@ function importText(title, instructions, label, maxLength, onImport, value = '')
 }
 
 function importRoutinePlan(prefill = '') {
-  importText('Import routine plan', 'One activity per line: Daily or Mon–Sun | minutes | category | activity name. Existing matching routines are skipped.',
+  importText('Import routine plan', 'Paste a Personal Hub plan link or one activity per line: Daily or Mon–Sun | minutes | category | activity name.',
     'Add routines', 12000, (input, error) => {
-      const plan = parseRoutinePlan(input);
+      const plan = parseRoutinePlan(routineFromLink(input) ?? input);
       let added = 0;
       if (!commit(next => { added = addRoutinePlan(next, plan); }, '')) { error.textContent = $('notice').textContent; return; }
       notice(added ? `Added ${added} ${added === 1 ? 'activity' : 'activities'}.` : 'These routines are already in Hub.');
       manageActivities();
     }, prefill);
+}
+
+function routineFromLink(input) {
+  try {
+    const url = new URL(input.trim());
+    if (url.origin !== location.origin) return null;
+    return new URLSearchParams(url.hash.slice(1)).get('routine');
+  } catch { return null; }
+}
+
+function openPreparedRoutine() {
+  if (modal.open || !location.hash.startsWith('#routine=')) return;
+  const plan = routineFromLink(location.href);
+  history.replaceState(history.state, '', location.pathname + location.search);
+  try {
+    parseRoutinePlan(plan);
+    if (!$('ambient').hidden) exitAmbient();
+    importRoutinePlan(plan);
+  } catch (failure) { notice(failure.message, true); }
 }
 
 function importBirthdays() {
@@ -702,6 +721,7 @@ function settings(focusWeather = false) {
       if (!confirm(`Replace all local data with ${data.activities.length} activities, ${data.notes.length} notes and ${data.sessions.length} time records? Export your current data first. Restored timers are paused. Weather will be turned off until you enable it again.`)) return;
       if (data.timer) pauseTimer(data.timer);
       if (store.state.weeklyRoutineInstalled) data.weeklyRoutineInstalled = true;
+      if (store.state.dailyBasicsInstalled) data.dailyBasicsInstalled = true;
       // Importing a file must not silently grant location sharing or audio/screen permissions.
       data.settings.weather = null; data.settings.keepAwake = false; data.settings.sound = false;
       store.replace(data); weatherClient.clear(); weatherError = '';
@@ -871,7 +891,11 @@ $('assistant-open').addEventListener('click', showAssistant);
 $('settings-open').addEventListener('click', () => settings());
 $('setup-open').addEventListener('click', showSetup);
 $('modal-close').addEventListener('click', closeDialog);
-modal.addEventListener('close', () => { lastInteraction = Date.now(); if (previousFocus?.isConnected) previousFocus.focus(); });
+modal.addEventListener('close', () => {
+  lastInteraction = Date.now();
+  if (previousFocus?.isConnected) previousFocus.focus();
+  openPreparedRoutine();
+});
 $('ambient-open').addEventListener('click', enterAmbient);
 $('ambient-return').addEventListener('click', () => {
   exitAmbient();
@@ -903,16 +927,18 @@ window.addEventListener('storage', event => {
   render(); notice('Data changed in another window. Open forms are kept; review changes before saving.');
 });
 window.addEventListener('online', () => { render(); refreshWeather(); });
+window.addEventListener('hashchange', openPreparedRoutine);
 window.addEventListener('offline', () => { render(); renderWeather(); });
 window.addEventListener('pageshow', () => { tick(); refreshWeather(); });
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { lastInteraction = Date.now(); tick(); render(); applyWakeLock(); refreshWeather(); }
 });
 
-if (!store.fault && !store.state.weeklyRoutineInstalled) {
+if (!store.fault && (!store.state.weeklyRoutineInstalled || !store.state.dailyBasicsInstalled)) {
   let added = 0;
   if (commit(next => { added = installWeeklyRoutine(next); }, '') && added) notice('Your weekly routine is ready in All activities.');
 } else render();
+openPreparedRoutine();
 tick(); registerOffline(); refreshWeather();
 if (store.state.settings.keepAwake) applyWakeLock();
 setInterval(() => { if (!document.hidden) tick(); }, 1000);
