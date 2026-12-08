@@ -16,7 +16,7 @@ Usa las flechas junto a la fecha para revisar la agenda de otros días. Toca **T
 
 ## Temporizadores y sonido
 
-El temporizador web recupera el tiempo transcurrido al volver a la app y limita lo registrado al objetivo. El modo ambiental mueve el reloj y la fecha arriba para mostrar la actividad y la cuenta regresiva en el centro. Toca la pantalla ambiental para volver a Today. Allí puedes usar **Pause**, **Save time** y **Discard** en la franja debajo de las tarjetas. El tiempo pausado no cuenta y las sesiones que cruzan medianoche se reparten por fecha local.
+El temporizador web recupera el tiempo transcurrido al volver a la app y limita lo registrado al objetivo. Toca la pantalla ambiental para volver a Today. La tarjeta activa muestra el tiempo restante y los controles **Pause / Resume** y **Stop**. **Stop** guarda el tiempo medido sin marcar la actividad como completada. Si un filtro oculta la tarjeta activa, queda una franja con los controles de la sesión. La transición respeta la preferencia de movimiento reducido del iPhone.
 
 En Settings activa el sonido y pulsa Enable sound. Es un aviso con la app visible, no una alarma garantizada con el teléfono bloqueado. Para una alarma fiable al suspender la web, usa el temporizador nativo de Reloj.
 
