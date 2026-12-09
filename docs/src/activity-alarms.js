@@ -1,5 +1,5 @@
 import { addDays, dayKey, dueActivityAlarms } from './domain.js';
-import { playActivityAlarm } from './platform.js';
+import { playActivityAlarm, resumeActivityAlarmAudio } from './platform.js';
 
 const STORAGE_KEY = 'personal-hub:activity-alarms:v1';
 const readTime = new Intl.DateTimeFormat('en', { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -9,7 +9,7 @@ export function createActivityAlarms({ $, store, readCompletions, storage, canOp
   const postpone = $('alarm-postpone');
   const stop = $('alarm-stop');
   const decisions = new Map();
-  let current = null, scan = '', closeSound = () => {};
+  let current = null, scan = '', closeSound = null, ringUntil = 0;
 
   try {
     const saved = JSON.parse(storage.getItem(STORAGE_KEY) ?? '[]');
@@ -30,8 +30,9 @@ export function createActivityAlarms({ $, store, readCompletions, storage, canOp
   }
 
   function dismiss() {
-    closeSound();
-    closeSound = () => {};
+    closeSound?.();
+    closeSound = null;
+    ringUntil = 0;
     current = null;
     if (dialog.open) dialog.close();
   }
@@ -49,6 +50,12 @@ export function createActivityAlarms({ $, store, readCompletions, storage, canOp
     respond(true);
   });
 
+  function trySound() {
+    if (!current || closeSound || !ringUntil || document.hidden || Date.now() >= ringUntil || store.state.settings.alarmSound === false) return;
+    closeSound = playActivityAlarm();
+    $('alarm-audio-status').hidden = Boolean(closeSound);
+  }
+
   function show(alarm) {
     current = alarm;
     remember(alarm, alarm.attempt);
@@ -58,18 +65,24 @@ export function createActivityAlarms({ $, store, readCompletions, storage, canOp
     postpone.hidden = alarm.nextAt === null;
     if (!dialog.open) dialog.showModal();
     (postpone.hidden ? stop : postpone).focus({ preventScroll: true });
-    closeSound();
-    closeSound = store.state.settings.alarmSound ? playActivityAlarm() : () => {};
+    closeSound?.();
+    closeSound = null;
+    ringUntil = store.state.settings.alarmSound === false ? 0 : Math.min(Date.now() + 15000, alarm.startsAt);
+    $('alarm-audio-status').hidden = true;
+    if (ringUntil) resumeActivityAlarmAudio();
+    trySound();
   }
 
   return {
     get isOpen() { return dialog.open; },
-    pauseSound() { closeSound(); closeSound = () => {}; },
+    pauseSound() { closeSound?.(); closeSound = null; ringUntil = 0; },
+    trySound,
     invalidate() { scan = ''; },
     async tick() {
       if (document.hidden || store.fault || !canOpen()) return;
       const now = new Date(), state = store.state;
       if (current && now.getTime() >= current.startsAt) dismiss();
+      trySound();
       const key = `${Math.floor(now.getTime() / 60000)}/${state.revision}`;
       if (scan === key) return;
       scan = key;

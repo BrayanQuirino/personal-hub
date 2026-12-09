@@ -100,6 +100,6 @@ La app consulta solo mientras está visible, conserva la última observación y 
 
 Activity alarms appear while Personal Hub is visible, including its ambient display. A timed activity gets three alerts at 15, 10 and 5 minutes before its local start time. A two-step meal uses one sequence anchored to its earliest scheduled step. **Postpone** closes the alert until the next scheduled reminder. **Stop** turns off the remaining reminders for that occurrence. The final alert expires at the activity start time.
 
-For audio, open **Settings → Activity alarms**, turn on **Play sound for activity alarms**, and save. After a fresh launch, tap the app once to allow Safari to play audio. Hub uses the ambient audio session to follow the iPhone's Ring/Silent switch. Browsers without that audio session show the same visual alerts quietly.
+After a fresh launch, tap the app once to allow Safari to play audio. If needed, open **Settings → Activity alarms → Test alarm sound** to hear a preview and save the sound setting. Hub uses ambient Web Audio to follow the iPhone's Ring/Silent switch. Browsers without Web Audio still show visual alerts.
 
 The in-app ambient display needs to stay visible for scheduled alarms. Once iOS locks the device or suspends the app, Hub cannot wake the phone or deliver a native alarm.

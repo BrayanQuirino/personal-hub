@@ -3,7 +3,8 @@ import { addBirthdays, addDays, addRoutinePlan, birthdayDate, birthdayMessages, 
 import { MAX_BACKUP_BYTES, decodeBackup, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan } from './schema.js';
 import { INDEXED_STATE_KEY, STORAGE_KEY } from './storage.js';
 import { COMPLETIONS_CHANGED_KEY, openCompletionStorage } from './completion-storage.js';
-import { enableAudio, audioReady, playChime, setKeepAwake, shortcutURL, downloadText, getApproximateLocation, useSilentAwareAudio } from './platform.js';
+import { enableAudio, audioReady, playChime, setKeepAwake, shortcutURL, downloadText, getApproximateLocation,
+  enableActivityAlarmAudio, resumeActivityAlarmAudio } from './platform.js';
 import { createActivityAlarms } from './activity-alarms.js';
 import { clearAppleWeather, createWeatherClient, DEFAULT_WEATHER_LOCATION, readAppleWeather, saveAppleWeather, weatherDescription } from './weather.js';
 import { activityArt, icon } from './activity-icons.js';
@@ -95,7 +96,7 @@ function renderHeaderDate(date) {
   const label = $('date-label');
   label.dateTime = date;
   label.textContent = parseDay(date).toLocaleDateString('en-US', {
-    weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'
+    weekday: 'short', month: 'short', day: 'numeric', ...($('birthday-banner').hidden ? { year: 'numeric' } : {})
   });
 }
 function scheduleSummary(schedule) {
@@ -144,7 +145,6 @@ async function setActivityCompleted(row, checked) {
 
 async function render() {
   if (view === 'today' && activityDate === cardExitDate) return;
-  if (view !== 'calendar') renderHeaderDate(view === 'today' ? activityDate : dayKey());
   const state = store.state, renderId = ++agendaRender;
   let completions = [];
   if (view === 'today') {
@@ -161,11 +161,15 @@ async function render() {
   const content = $('content'), scrollTop = content.scrollTop;
   $('storage-fault').hidden = !store.fault;
   $('storage-fault').textContent = store.fault ?? '';
-  const birthdays = birthdayMessages(state.birthdays);
-  $('birthday-banner').hidden = !birthdays.length;
-  const nextBirthday = birthdays[0];
-  $('birthday-message').textContent = nextBirthday ? `${formatDate(nextBirthday.date)} · Birthday · ${nextBirthday.name}` : '';
-  $('birthday-more').textContent = birthdays.length > 1 ? `+${birthdays.length - 1}` : 'View';
+  const [nextBirthday] = birthdayMessages(state.birthdays);
+  const birthdayBanner = $('birthday-banner');
+  birthdayBanner.hidden = !nextBirthday;
+  birthdayBanner.closest('.app-header').classList.toggle('has-birthday', Boolean(nextBirthday));
+  birthdayBanner.dataset.date = nextBirthday?.date ?? '';
+  $('birthday-message').textContent = nextBirthday ? `${formatDate(nextBirthday.date)} · ${nextBirthday.name}` : '';
+  birthdayBanner.setAttribute('aria-label', nextBirthday
+    ? `View birthday for ${nextBirthday.name} on ${formatDate(nextBirthday.date)} in Calendar` : 'View birthday in Calendar');
+  if (view !== 'calendar') renderHeaderDate(view === 'today' ? activityDate : dayKey());
   $('connection-status').replaceChildren(element('i'), document.createTextNode(store.fault ? 'Storage needs attention' : navigator.onLine ? 'Saved on this device' : 'Offline · saved on this device'));
   const today = dayKey(), date = parseDay(activityDate);
   const isToday = activityDate === today;
@@ -1124,21 +1128,28 @@ function settings() {
     catch (error) { audioFeedback.textContent = error.message; }
   }), audioFeedback, element('p', `Keep awake: ${wakeStatus}. Native timers are recommended for alarms while locked.`, 'hint'));
   divider(form); form.append(element('h3', 'Activity alarms', 'section-label'));
-  const alarmSound = check(form, 'Play sound for activity alarms', config.alarmSound ?? false);
+  const alarmSound = check(form, 'Play sound for activity alarms', config.alarmSound !== false);
   const alarmFeedback = element('p', 'Timed activities alert 15, 10 and 5 minutes before they start while Hub is visible. Sound follows Silent Mode on supported devices.', 'hint');
   alarmFeedback.setAttribute('role', 'status');
   alarmSound.addEventListener('change', async () => {
     if (!alarmSound.checked) return;
     try {
-      if (!useSilentAwareAudio()) throw new Error('This browser supports visual activity alarms only.');
-      await enableAudio(false);
+      await enableActivityAlarmAudio();
       alarmFeedback.textContent = 'Alarm sound is ready. Save settings to keep it enabled.';
     } catch (failure) {
       alarmSound.checked = false;
       alarmFeedback.textContent = failure.message;
     }
   });
-  form.append(alarmFeedback);
+  form.append(button('Test alarm sound', async () => {
+    try {
+      await enableActivityAlarmAudio(true);
+      alarmSound.checked = true;
+      alarmFeedback.textContent = 'Chime played. Check the Ring/Silent switch and volume if you did not hear it. Save to keep alarm sound on.';
+    } catch (failure) {
+      alarmFeedback.textContent = failure.message;
+    }
+  }, 'text-button'), alarmFeedback);
   divider(form); form.append(element('h3', 'Apple Shortcuts', 'section-label'));
   const nativeTimer = field(form, 'Timer shortcut name (optional)', 'text', config.timerShortcut); nativeTimer.maxLength = 100;
   const nativeReminder = field(form, 'Reminder shortcut name (optional)', 'text', config.reminderShortcut); nativeReminder.maxLength = 100;
@@ -1405,9 +1416,13 @@ const { renderSpending, addExpense, importReceipt, countProduct } = createSpendi
 const syncReceipts = createReceiptSync({ store, commit, notice });
 const activityAlarms = createActivityAlarms({ $, store, readCompletions: completionsFor, storage: browserStorage,
   canOpen: () => !modal.open && !countIn });
-document.addEventListener('click', () => {
-  if (store.state.settings.alarmSound && !audioReady() && useSilentAwareAudio()) enableAudio(false).catch(() => {});
-}, { capture: true });
+function recoverAlarmSound() {
+  if (store.state.settings.alarmSound !== false && !audioReady()) {
+    enableActivityAlarmAudio().then(activityAlarms.trySound).catch(() => {});
+  }
+}
+document.addEventListener('click', recoverAlarmSound, { capture: true });
+document.addEventListener('keydown', recoverAlarmSound, { capture: true });
 const navigationIcons = { today: 'today', calendar: 'calendar', insights: 'stats', lists: 'checklist', spending: 'wallet' };
 document.querySelectorAll('[data-view]').forEach(node => {
   node.prepend(icon(navigationIcons[node.dataset.view]));
@@ -1421,7 +1436,13 @@ $('calendar-today').addEventListener('click', () => { calendarDate = dayKey(); r
 $('calendar-prev').addEventListener('click', () => moveCalendarMonth(-1));
 $('calendar-next').addEventListener('click', () => moveCalendarMonth(1));
 $('calendar-birthdays').addEventListener('click', showBirthdays);
-$('birthday-banner').addEventListener('click', showBirthdays);
+$('birthday-banner').addEventListener('click', async () => {
+  const date = $('birthday-banner').dataset.date;
+  if (!validDay(date)) return;
+  calendarDate = date;
+  await navigate('calendar');
+  $('calendar-days').querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+});
 $('list-add').addEventListener('click', () => checklistEditor());
 $('settings-open').addEventListener('click', () => settings());
 $('setup-open').addEventListener('click', showSetup);
@@ -1458,7 +1479,10 @@ window.addEventListener('offline', () => { render(); renderWeather(); });
 window.addEventListener('pageshow', () => { tick(); refreshWeather(); checkForUpdate(); syncReceipts(); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { cancelCountIn(); activityAlarms.pauseSound(); }
-  else { activityAlarms.invalidate(); lastInteraction = Date.now(); tick(); render(); applyWakeLock(); refreshWeather(); checkForUpdate(); syncReceipts(); }
+  else {
+    if (store.state.settings.alarmSound !== false) resumeActivityAlarmAudio();
+    activityAlarms.invalidate(); lastInteraction = Date.now(); tick(); render(); applyWakeLock(); refreshWeather(); checkForUpdate(); syncReceipts();
+  }
 });
 
 if (!store.fault && (!store.state.weeklyRoutineInstalled || !store.state.dailyBasicsInstalled || !store.state.mealRoutineInstalled || !store.state.mealCompletionInstalled || !store.state.mealPrepInstalled || !store.state.dailyAcademiesInstalled || !store.state.dailyLearningInstalled)) {

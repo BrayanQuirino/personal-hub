@@ -1,10 +1,14 @@
 let audio = null;
 let wakeLock = null;
 
-export async function enableAudio(preview = true) {
+export async function enableAudio(preview = true, recover = false) {
   const Audio = window.AudioContext || window.webkitAudioContext;
   if (!Audio) throw new Error('Sound is unavailable in this browser. Use a native timer.');
-  audio ??= new Audio();
+  if (!audio || audio.state === 'closed' || (recover && audio.state === 'interrupted')) {
+    const previous = audio;
+    audio = new Audio();
+    if (previous && previous.state !== 'closed') previous.close().catch(() => {});
+  }
   await audio.resume();
   if (audio.state !== 'running') throw new Error('Tap Enable sound again, or use a native timer.');
   if (preview) playChime();
@@ -27,16 +31,26 @@ export function playChime(destination = audio?.destination) {
   return true;
 }
 
-export function useSilentAwareAudio() {
+function setAmbientAudio() {
   try {
-    if (!navigator.audioSession) return false;
-    navigator.audioSession.type = 'ambient';
-    return navigator.audioSession.type === 'ambient';
-  } catch { return false; }
+    if (navigator.audioSession) navigator.audioSession.type = 'ambient';
+  } catch { /* Safari's default Web Audio behavior also uses ambient audio. */ }
+}
+
+export async function enableActivityAlarmAudio(preview = false) {
+  setAmbientAudio();
+  await enableAudio(preview, true);
+}
+
+export function resumeActivityAlarmAudio() {
+  if (!audio || audioReady() || document.hidden) return;
+  setAmbientAudio();
+  audio.resume().catch(() => {});
 }
 
 export function playActivityAlarm() {
-  if (!audioReady() || document.hidden || !useSilentAwareAudio()) return () => {};
+  if (!audioReady() || document.hidden) return null;
+  setAmbientAudio();
   const output = audio.createGain();
   output.connect(audio.destination);
   const pulse = () => playChime(output);

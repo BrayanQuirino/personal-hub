@@ -22,6 +22,9 @@
   <div class="app-shell" id="shell">
     <header class="app-header">
       <a class="brand" href="./" aria-label="Personal Hub home"><span class="brand-mark" aria-hidden="true">PH</span><time id="date-label"></time></a>
+      <button id="birthday-banner" type="button" class="birthday-banner" hidden>
+        <span id="birthday-message"></span><span id="birthday-more">View</span>
+      </button>
       <div class="header-actions">
         <button id="ambient-open" class="icon-button" type="button" aria-label="Enter ambient mode" title="Ambient mode">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14A8.5 8.5 0 0 1 10 3.5 8.5 8.5 0 1 0 20.5 14Z"/></svg>
@@ -32,9 +35,6 @@
       </div>
     </header>
     <div id="storage-fault" class="banner danger" role="alert" hidden></div>
-    <button id="birthday-banner" type="button" class="banner birthday-banner" hidden>
-      <span id="birthday-message"></span><span id="birthday-more"></span>
-    </button>
     <p id="notice" class="notice" role="status" aria-live="polite" aria-atomic="true"></p>
     <div class="app-content">
     <main id="content" tabindex="-1">
@@ -50,8 +50,8 @@
             </div>
           </div>
           <div class="activity-status" role="group" aria-label="Activity status">
-            <button type="button" id="activity-pending-toggle" aria-pressed="true" aria-controls="activity-list">Pending</button>
-            <button type="button" id="activity-done-toggle" aria-pressed="false" aria-controls="completed-activity-list">Done</button>
+            <button type="button" id="activity-pending-toggle" aria-pressed="true" aria-controls="activity-list"><span>Pending</span></button>
+            <button type="button" id="activity-done-toggle" aria-pressed="false" aria-controls="completed-activity-list"><span>Done</span></button>
           </div>
         </div>
         <div class="activity-list" id="activity-list"></div>
@@ -148,6 +148,7 @@
         <p id="alarm-start"></p>
         <h2 id="alarm-title"></h2>
         <p id="alarm-status" role="status"></p>
+        <p id="alarm-audio-status" class="hint" hidden>Tap the screen to enable alarm audio.</p>
       </div>
       <div class="alarm-actions">
         <button type="button" id="alarm-postpone" class="primary">Postpone</button>
