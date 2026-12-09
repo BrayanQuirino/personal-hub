@@ -1,0 +1,16 @@
+{
+  "format": "personal-hub-shared-lists",
+  "version": 1,
+  "lists": [
+    {
+      "id": "chat-list-notes",
+      "title": "Notes",
+      "items": [
+        {
+          "id": "chat-note-activity-time-totals",
+          "text": "Show cumulative time spent on each timed activity by week, month and year, using recorded activity sessions (e.g., three 15-minute reading sessions = 45 minutes this week)."
+        }
+      ]
+    }
+  ]
+}

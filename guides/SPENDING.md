@@ -43,3 +43,7 @@ Chat-managed purchases are appended to `docs/data/receipts.json` (public, no sen
 ## Shared calendar
 
 `docs/data/calendar.json` holds annual birthdays (month/day) and one-time calendar reservations (date, stable ID, title). Birthdays use the existing five-day in-app notices. Reservations appear in the calendar agenda without an invented time or task duration. Imported entries persist locally, with deduplication by birthday key or event ID. Public feed entries may be restored if removed locally; no private details or exact reservation times should be published without review.
+
+## Shared lists
+
+`docs/data/lists.json` contains public checklist titles and items with stable chat IDs. Sync merges by list ID (or matching title) and item ID, preserving local checkmarks and edits. Deleted shared items may reappear. Do not put sensitive notes in this public feed.
