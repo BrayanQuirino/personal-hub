@@ -315,7 +315,7 @@ export function installWeeklyRoutine(state, today = dayKey()) {
   let added = 0;
   if (!state.weeklyRoutineInstalled) {
     added += addRoutinePlan(state, [
-      { day: 'daily', minutes: 30, category: 'Learning', title: 'Practice English' },
+      { day: 'daily', minutes: 30, category: 'Learning', title: 'Practice Japanese' },
       { day: 'sat', minutes: 45, category: 'Home', title: 'Buy groceries' },
       ...['mon', 'tue', 'thu', 'sat'].map(day => ({
         day, minutes: 120, category: 'Projects', title: 'Betting focus block', previousTitle: 'Project focus block'
@@ -330,6 +330,23 @@ export function installWeeklyRoutine(state, today = dayKey()) {
     ], today);
     state.dailyBasicsInstalled = true;
   }
+  return added;
+}
+
+export function installDailyLearning(state, today = dayKey()) {
+  if (state.dailyLearningInstalled) return 0;
+  const isDailyLearning = activity => activity.category === 'Learning' && !activity.archivedOn &&
+    scheduleOn(activity, today)?.frequency === 'daily';
+  const english = state.activities.find(activity => isDailyLearning(activity) &&
+    /^(practice|practique) english$/i.test(activity.title.trim()));
+  const japanese = state.activities.find(activity => isDailyLearning(activity) &&
+    /^practice japanese$/i.test(activity.title.trim()));
+  if (english && !japanese) english.title = 'Practice Japanese';
+  else if (english && japanese) toggleArchive(state, english.id, today);
+  const added = addRoutinePlan(state, [
+    { day: 'daily', title: 'Listen to audiobook', category: 'Learning', minutes: 15 }
+  ], today);
+  state.dailyLearningInstalled = true;
   return added;
 }
 

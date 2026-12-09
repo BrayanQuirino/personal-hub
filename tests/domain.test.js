@@ -2,10 +2,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addBirthdays, addRoutinePlan, applyTimedRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, dayKey, addDays, installMealRoutine, installWeeklyRoutine, startActivityTimer, timeAtEnd, validDay, saveActivity, isDue, rowsForDate, toggleCompletion,
-  toggleArchive, createTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats, enableMealCompletion, installMealPrep, installAcademyRoutine, tracksCompletion } from '../docs/src/domain.js';
+  toggleArchive, createTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats, enableMealCompletion, installMealPrep, installAcademyRoutine, installDailyLearning, tracksCompletion } from '../docs/src/domain.js';
 import { decodeBackup, emptyState, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan, validateState } from '../docs/src/schema.js';
 
 const stamp = (date, time = '12:00:00') => new Date(`${date}T${time}`).getTime();
+test('switching to Japanese keeps the schedule and history and adds one daily audiobook block', () => {
+  const before = '2026-12-08', today = '2026-12-09';
+  const state = emptyState();
+  saveActivity(state, { title: 'Practice English', category: 'Learning', details: '', frequency: 'daily',
+    startDate: before, startTime: '09:30', minutes: 30 }, undefined, before);
+  const original = state.activities[0];
+  toggleCompletion(state, original.id, before, stamp(before));
+  assert.equal(installDailyLearning(state, today), 1);
+  const restored = decodeBackup(encodeBackup(state));
+  assert.equal(installDailyLearning(restored, today), 0);
+  assert.equal(restored.activities[0].title, 'Practice Japanese');
+  assert.equal(restored.activities[0].id, original.id);
+  assert.equal(restored.activities[0].schedules[0].startTime, '09:30');
+  assert.equal(restored.completions[0].title, 'Practice English');
+  const audiobook = restored.activities[1];
+  assert.equal(audiobook.title, 'Listen to audiobook');
+  assert.equal(audiobook.schedules[0].minutes, 15);
+  assert.ok(isDue(audiobook, today) && isDue(audiobook, addDays(today, 1)));
+});
 test('academies get one two-hour weekly block each and job search gets one hour daily', () => {
   const today = '2026-12-09';
   const state = emptyState();

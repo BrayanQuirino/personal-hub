@@ -1,4 +1,4 @@
-import { addBirthdays, addDays, addRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, CATEGORIES, installWeeklyRoutine, installAcademyRoutine, MAX_REPEAT_DAYS, dayKey, parseDay, validDay, scheduleOn, rowsForDate, saveActivity, toggleCompletion, toggleArchive,
+import { addBirthdays, addDays, addRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, CATEGORIES, installWeeklyRoutine, installAcademyRoutine, installDailyLearning, MAX_REPEAT_DAYS, dayKey, parseDay, validDay, scheduleOn, rowsForDate, saveActivity, toggleCompletion, toggleArchive,
   applyTimedRoutinePlan, initializeChecklists, saveChecklist, saveChecklistItem, installMealRoutine, installMealPrep, enableMealCompletion, tracksCompletion, makeCompletion, startActivityTimer, timeAtEnd, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodBounds, periodStats, uid } from './domain.js';
 import { MAX_BACKUP_BYTES, decodeBackup, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan } from './schema.js';
 import { INDEXED_STATE_KEY, STORAGE_KEY } from './storage.js';
@@ -19,7 +19,7 @@ const browserStorage = {
 const { store, history } = await openCompletionStorage(browserStorage);
 const weatherClient = createWeatherClient(browserStorage);
 const modal = $('modal'), modalBody = $('modal-content');
-let view = 'today', filter = 'pending', lastDay = dayKey(), lastInteraction = Date.now();
+let view = 'today', lastDay = dayKey(), lastInteraction = Date.now();
 let manageCategory = '';
 let calendarDate = dayKey();
 let activityDate = dayKey();
@@ -160,21 +160,12 @@ async function render() {
   const rows = rowsForDate({ ...state, completions }, activityDate, isToday);
   const tracked = rows.filter(tracksCompletion);
   const completed = tracked.filter(row => row.done).length;
-  if (!rows.length) filter = 'pending';
-  $('activity-controls').hidden = !rows.length;
   const percent = tracked.length ? Math.round(completed / tracked.length * 100) : 0;
   $('done-count').textContent = completed; $('total-count').textContent = ` of ${tracked.length}`;
   $('daily-progress').value = percent;
-  $('filter-pending').setAttribute('aria-pressed', String(filter === 'pending'));
-  $('filter-done').setAttribute('aria-pressed', String(filter === 'done'));
   const list = $('activity-list'); list.replaceChildren();
   activeCard = null;
-  const visible = rows.filter(row => tracksCompletion(row) ? row.done === (filter === 'done') : filter === 'pending');
-  if (!visible.length) {
-    if (!rows.length && activityDate >= today) list.append(button('New activity +', () => activityEditor(undefined, activityDate), 'primary today-create'));
-    else list.append(element('p', filter === 'done' ? 'No completed activities.' : 'No pending activities.', 'muted list-empty'));
-  }
-  $('activity-add').hidden = filter === 'pending' && !rows.length;
+  if (!rows.length) list.append(element('p', 'No activities scheduled.', 'muted list-empty'));
   const mealPairs = new Map();
   for (const [meal, titles] of [['Breakfast', ['Cook breakfast']], ['Lunch', ['Cook', 'Cook lunch']], ['Dinner', ['Cook dinner']]]) {
     const eat = rows.find(row => row.activity.category === 'Home' && row.activity.title.toLowerCase() === meal.toLowerCase());
@@ -186,7 +177,12 @@ async function render() {
     }
   }
   const shownMeals = new Set();
-  for (const row of visible) {
+  const stillPending = row => {
+    const pair = mealPairs.get(row);
+    return pair ? !pair.cook.done || !pair.eat.done : !row.done;
+  };
+  const ordered = [...rows].sort((a, b) => Number(stillPending(b)) - Number(stillPending(a)));
+  for (const row of ordered) {
     const pair = mealPairs.get(row);
     if (pair) {
       if (!shownMeals.has(pair)) list.append(renderMealCard(pair, isToday, state.timer));
@@ -257,8 +253,9 @@ function completionButton(row, className = 'activity-complete') {
     if (activityDate !== dayKey()) { render(); return; }
     toggle.disabled = true;
     await setActivityCompleted(row, !row.done);
-    $(filter === 'pending' ? 'filter-pending' : 'filter-done').focus({ preventScroll: true });
+    if (view === 'today') ($(`activity-complete-${row.activity.id}`) ?? $('content')).focus({ preventScroll: true });
   }, className);
+  toggle.id = `activity-complete-${row.activity.id}`;
   toggle.append(icon(row.done ? 'check' : 'circle'));
   toggle.setAttribute('aria-label', `${row.done ? 'Mark pending' : 'Mark complete'}: ${row.activity.title}`);
   return toggle;
@@ -321,7 +318,7 @@ function renderProtectedActivity(row, isToday) {
 async function navigate(next) {
   cancelCountIn();
   view = next;
-  if (next === 'today') { activityDate = dayKey(); filter = 'pending'; }
+  if (next === 'today') activityDate = dayKey();
   for (const item of ['today', 'calendar', 'insights', 'lists', 'spending']) $(`${item}-view`).hidden = item !== next;
   document.querySelectorAll('[data-view]').forEach(node => {
     if (node.dataset.view === next) node.setAttribute('aria-current', 'page'); else node.removeAttribute('aria-current');
@@ -338,7 +335,6 @@ async function moveActivityDay(offset) {
   const next = addDays(activityDate, offset);
   if (!validDay(next)) return;
   activityDate = next;
-  filter = 'pending';
   $('content').scrollTop = 0;
   await render();
   if ($(offset < 0 ? 'day-prev' : 'day-next').disabled) $(offset < 0 ? 'day-next' : 'day-prev').focus();
@@ -415,7 +411,7 @@ function renderActiveActivityCard(row, timer) {
     if (changeTimerState(timer.id)) (activeCard?.pause ?? $('timer-pause')).focus({ preventScroll: true });
   }, 'secondary');
   const stop = button('Stop', () => {
-    if (stopTimer(timer.id)) ($(`activity-open-${row.activity.id}`) ?? $('filter-pending')).focus({ preventScroll: true });
+    if (stopTimer(timer.id)) ($(`activity-open-${row.activity.id}`) ?? $('content')).focus({ preventScroll: true });
   }, 'secondary');
   actions.append(pause, stop);
   const readout = element('div', undefined, 'activity-session-readout');
@@ -1168,6 +1164,7 @@ function settings() {
       if (data.mealRoutineInstalled) enableMealCompletion(data);
       if (data.mealRoutineInstalled) installMealPrep(data);
       installAcademyRoutine(data);
+      installDailyLearning(data);
       // Importing a file must not silently grant location sharing or audio/screen permissions.
       data.settings.weather = null; data.settings.weatherDisabled = true; data.settings.keepAwake = false; data.settings.sound = false;
       if (store.generation && !history) throw new Error('Activity history is unavailable on this device.');
@@ -1318,7 +1315,6 @@ document.querySelectorAll('[data-view]').forEach(node => {
   node.prepend(icon(navigationIcons[node.dataset.view]));
   node.addEventListener('click', () => navigate(node.dataset.view));
 });
-$('activity-add').addEventListener('click', () => activityEditor(undefined, activityDate < dayKey() ? dayKey() : activityDate));
 $('day-prev').addEventListener('click', () => moveActivityDay(-1));
 $('day-next').addEventListener('click', () => moveActivityDay(1));
 $('calendar-today').addEventListener('click', () => { calendarDate = dayKey(); renderCalendar(); });
@@ -1327,8 +1323,6 @@ $('calendar-next').addEventListener('click', () => moveCalendarMonth(1));
 $('calendar-birthdays').addEventListener('click', showBirthdays);
 $('birthday-banner').addEventListener('click', showBirthdays);
 $('list-add').addEventListener('click', () => checklistEditor());
-$('filter-pending').addEventListener('click', () => { filter = 'pending'; $('content').scrollTop = 0; render(); });
-$('filter-done').addEventListener('click', () => { filter = 'done'; $('content').scrollTop = 0; render(); });
 $('settings-open').addEventListener('click', () => settings());
 $('setup-open').addEventListener('click', showSetup);
 $('modal-close').addEventListener('click', closeDialog);
@@ -1367,10 +1361,10 @@ document.addEventListener('visibilitychange', () => {
   else { lastInteraction = Date.now(); tick(); render(); applyWakeLock(); refreshWeather(); checkForUpdate(); syncReceipts(); }
 });
 
-if (!store.fault && (!store.state.weeklyRoutineInstalled || !store.state.dailyBasicsInstalled || !store.state.mealRoutineInstalled || !store.state.mealCompletionInstalled || !store.state.mealPrepInstalled || !store.state.studyAndJobRoutineInstalled)) {
+if (!store.fault && (!store.state.weeklyRoutineInstalled || !store.state.dailyBasicsInstalled || !store.state.mealRoutineInstalled || !store.state.mealCompletionInstalled || !store.state.mealPrepInstalled || !store.state.studyAndJobRoutineInstalled || !store.state.dailyLearningInstalled)) {
   let added = 0;
   if (commit(next => {
-    added = installWeeklyRoutine(next) + installMealRoutine(next) + installMealPrep(next) + installAcademyRoutine(next);
+    added = installWeeklyRoutine(next) + installMealRoutine(next) + installMealPrep(next) + installAcademyRoutine(next) + installDailyLearning(next);
     enableMealCompletion(next);
   }, '') && added) {
     notice('Your routine is ready.');

@@ -34,7 +34,7 @@ const subjectIcons = [
   [/\b(breakfast|lunch|dinner|desayun\w*|comer|cena\w*)\b/, 'meal'],
   [/\b(groceries|shopping|compras)\b/, 'basket'],
   [/\b(plant\w*|regar|garden\w*)\b/, 'plant'],
-  [/\b(read\w*|leer|lectura|book\w*|libro\w*)\b/, 'book'],
+  [/\b(read\w*|leer|lectura|book\w*|audiobook\w*|libro\w*)\b/, 'book'],
   [/\b(walk\w*|camina\w*|paseo)\b/, 'walk'],
   [/\b(english|japanese|spanish|ingles|japones|idiomas)\b/, 'language'],
   [/\b(betting|analytics|stats)\b/, 'stats'],
