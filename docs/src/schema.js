@@ -284,6 +284,14 @@ export function validateState(input) {
     requireValue(typeof settings.weatherDisabled === 'boolean', 'weather visibility.');
     clean.settings.weatherDisabled = settings.weatherDisabled;
   }
+  if (input.calendarEvents !== undefined) {
+    requireValue(list(input.calendarEvents, 1000), 'calendar events.');
+    clean.calendarEvents = input.calendarEvents.map(item => {
+      requireValue(object(item) && id(item.id) && validDay(item.date) && text(item.title, 120), 'calendar event.');
+      return { id: item.id, date: item.date, title: item.title.trim() };
+    });
+    requireValue(unique(clean.calendarEvents, item => item.id), 'duplicate calendar events.');
+  }
   if (input.birthdays !== undefined) {
     requireValue(list(input.birthdays, MAX_BIRTHDAYS), 'birthday list.');
     clean.birthdays = input.birthdays.map(item => {

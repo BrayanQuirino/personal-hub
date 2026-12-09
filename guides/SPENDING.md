@@ -39,3 +39,7 @@ Chat-managed purchases are appended to `docs/data/receipts.json` (public, no sen
 ## Shared activities
 
 `docs/data/activities.json` accepts one-time activities with a stable `chat-` ID, title, category, local date and duration in minutes. Imported activities are not overwritten on subsequent syncs, preserving local completion and edits. Keep public activity titles generic; do not publish medical or other sensitive details. The feed is append-only; deleting an imported activity locally can cause it to return.
+
+## Shared calendar
+
+`docs/data/calendar.json` holds annual birthdays (month/day) and one-time calendar reservations (date, stable ID, title). Birthdays use the existing five-day in-app notices. Reservations appear in the calendar agenda without an invented time or task duration. Imported entries persist locally, with deduplication by birthday key or event ID. Public feed entries may be restored if removed locally; no private details or exact reservation times should be published without review.

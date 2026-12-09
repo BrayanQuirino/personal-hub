@@ -438,6 +438,11 @@ async function renderCalendar() {
     if (!dates.has(date)) dates.set(date, []);
     dates.get(date).push(birthday.name);
   }
+  const events = new Map();
+  for (const event of state.calendarEvents ?? []) {
+    if (!events.has(event.date)) events.set(event.date, []);
+    events.get(event.date).push(event);
+  }
   $('calendar-month-label').textContent = parseDay(calendarDate).toLocaleDateString('en', { month: 'long', year: 'numeric' });
   $('calendar-today').textContent = `Today · ${parseDay(today).toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' })}`;
   $('calendar-prev').disabled = month === '2000-01';
@@ -452,11 +457,12 @@ async function renderCalendar() {
       grid.querySelector('[aria-pressed="true"]').focus();
     }, 'calendar-day');
     const count = dates.get(date)?.length ?? 0;
+    const eventCount = events.get(date)?.length ?? 0;
     tile.setAttribute('aria-pressed', String(date === calendarDate));
     if (date === today) tile.setAttribute('aria-current', 'date');
     const label = parseDay(date).toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
-    tile.setAttribute('aria-label', `${label}${count ? `, ${count} ${count === 1 ? 'birthday' : 'birthdays'}` : ''}`);
-    if (count) {
+    tile.setAttribute('aria-label', `${label}${count ? `, ${count} ${count === 1 ? 'birthday' : 'birthdays'}` : ''}${eventCount ? `, ${eventCount} ${eventCount === 1 ? 'event' : 'events'}` : ''}`);
+    if (count || eventCount) {
       const mark = element('span', undefined, 'calendar-birthday-dot');
       mark.setAttribute('aria-hidden', 'true');
       tile.append(mark);
@@ -467,6 +473,7 @@ async function renderCalendar() {
   const agenda = $('calendar-agenda');
   agenda.replaceChildren();
   const names = dates.get(calendarDate) ?? [];
+  const dayEvents = events.get(calendarDate) ?? [];
   let completions;
   try { completions = await completionsFor(state, calendarDate); }
   catch (failure) {
@@ -480,6 +487,11 @@ async function renderCalendar() {
     entry.append(element('span', name), element('span', 'Birthday', 'muted'));
     agenda.append(entry);
   }
+  for (const event of dayEvents) {
+    const entry = element('div', undefined, 'calendar-entry');
+    entry.append(element('span', event.title), element('span', 'Reservation · Time not set', 'muted'));
+    agenda.append(entry);
+  }
   for (const row of rows) {
     const entry = element('div', undefined, 'calendar-entry');
     entry.dataset.category = row.activity.category;
@@ -488,7 +500,7 @@ async function renderCalendar() {
     entry.append(element('span', row.activity.title), element('span', details.join(' · '), 'muted'));
     agenda.append(entry);
   }
-  if (!names.length && !rows.length) agenda.append(element('p', 'Nothing scheduled.', 'muted list-empty'));
+  if (!names.length && !dayEvents.length && !rows.length) agenda.append(element('p', 'Nothing scheduled.', 'muted list-empty'));
 }
 
 function moveCalendarMonth(direction) {

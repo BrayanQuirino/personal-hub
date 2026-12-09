@@ -1,0 +1,30 @@
+{
+  "format": "personal-hub-shared-calendar",
+  "version": 1,
+  "birthdays": [
+    {
+      "name": "Ricky",
+      "monthDay": "12-13"
+    },
+    {
+      "name": "Susu",
+      "monthDay": "12-18"
+    },
+    {
+      "name": "Johnny",
+      "monthDay": "12-30"
+    }
+  ],
+  "events": [
+    {
+      "id": "chat-20261218-wan-wan",
+      "date": "2026-12-18",
+      "title": "Wan Wan Restaurant Reservation"
+    },
+    {
+      "id": "chat-20261224-christmas-dinner",
+      "date": "2026-12-24",
+      "title": "Christmas Dinner – La Vaca"
+    }
+  ]
+}
