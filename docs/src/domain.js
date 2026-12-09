@@ -155,6 +155,7 @@ export function saveActivity(state, fields, id, today = dayKey(), now = Date.now
   const schedule = { from: today, startDate: fields.startDate, frequency: fields.frequency, minutes: fields.minutes };
   if (fields.startTime) schedule.startTime = fields.startTime;
   if (fields.protected) schedule.protected = true;
+  if (fields.protected && fields.mealCompletion) schedule.mealCompletion = true;
   if (fields.frequency === 'interval') schedule.intervalDays = fields.intervalDays;
   if (fields.frequency !== 'once' && fields.endDate) schedule.endDate = fields.endDate;
   if (!existing) {
@@ -164,7 +165,7 @@ export function saveActivity(state, fields, id, today = dayKey(), now = Date.now
   }
   // Preserve old calendar expectations. Only schedule changes create a new revision.
   const prior = scheduleOn(existing, today);
-  const changed = !prior || ['startDate', 'startTime', 'frequency', 'minutes', 'intervalDays', 'endDate', 'protected'].some(key => prior[key] !== schedule[key]);
+  const changed = !prior || ['startDate', 'startTime', 'frequency', 'minutes', 'intervalDays', 'endDate', 'protected', 'mealCompletion'].some(key => prior[key] !== schedule[key]);
   if (changed) {
     existing.schedules = existing.schedules.filter(item => item.from < today);
     existing.schedules.push(schedule);
@@ -281,6 +282,20 @@ export function timeAtEnd(startTime, minutes) {
   const [hours, mins] = startTime.split(':').map(Number);
   const end = (hours * 60 + mins + minutes) % 1440;
   return `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`;
+}
+
+export function enableMealCompletion(state, today = dayKey()) {
+  if (state.mealCompletionInstalled) return;
+  for (const activity of state.activities) {
+    const prior = scheduleOn(activity, today);
+    if (activity.category !== 'Home' || !['Breakfast', 'Lunch', 'Dinner'].includes(activity.title) || !prior?.protected) continue;
+    saveActivity(state, { ...activity, ...prior, mealCompletion: true }, activity.id, today);
+  }
+  state.mealCompletionInstalled = true;
+}
+
+export function tracksCompletion(row) {
+  return !row.schedule?.protected || Boolean(row.schedule.mealCompletion);
 }
 
 export function toggleArchive(state, id, today = dayKey()) {
@@ -402,7 +417,7 @@ export function periodStats(state, period, selectedDate, today = dayKey()) {
   let due = 0, done = 0;
   const completionIndex = new Map(state.completions.map(item => [`${item.activityId}/${item.date}`, item]));
   for (let date = start; date <= end; date = addDays(date, 1)) {
-    const rows = rowsForDate(state, date, false, completionIndex).filter(row => !row.schedule?.protected);
+    const rows = rowsForDate(state, date, false, completionIndex).filter(tracksCompletion);
     const completedCount = rows.filter(row => row.done).length;
     const index = period === 'year' ? Number(date.slice(5, 7)) - 1 : Number(date.slice(8)) - 1;
     buckets[index].due += rows.length;

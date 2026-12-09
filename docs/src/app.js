@@ -1,5 +1,5 @@
 import { addBirthdays, addDays, addRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, CATEGORIES, installWeeklyRoutine, MAX_REPEAT_DAYS, dayKey, parseDay, validDay, scheduleOn, rowsForDate, saveActivity, toggleCompletion, toggleArchive,
-  applyTimedRoutinePlan, initializeChecklists, saveChecklist, saveChecklistItem, installMealRoutine, makeCompletion, startActivityTimer, timeAtEnd, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodBounds, periodStats, uid } from './domain.js';
+  applyTimedRoutinePlan, initializeChecklists, saveChecklist, saveChecklistItem, installMealRoutine, enableMealCompletion, tracksCompletion, makeCompletion, startActivityTimer, timeAtEnd, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodBounds, periodStats, uid } from './domain.js';
 import { MAX_BACKUP_BYTES, decodeBackup, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan } from './schema.js';
 import { INDEXED_STATE_KEY, STORAGE_KEY } from './storage.js';
 import { COMPLETIONS_CHANGED_KEY, openCompletionStorage } from './completion-storage.js';
@@ -23,7 +23,8 @@ let calendarDate = dayKey();
 let activityDate = dayKey();
 let fieldCount = 0, previousFocus = null, ambientFocus = null, weatherError = '';
 let period = 'month', periodDate = dayKey().slice(0, 7), wakeStatus = 'Not active';
-let workerRegistration = null, refreshRequested = false, processingTimer = false, failedTimerId = null;
+let workerRegistration = null, updatePending = false, lastUpdateCheck = 0, pendingWrites = 0;
+let processingTimer = false, failedTimerId = null;
 let countIn = null;
 let activeCard = null, ambientHandoffTimeout = null;
 const openLists = new Set();
@@ -109,6 +110,7 @@ async function setActivityCompleted(row, checked) {
     commit(next => toggleCompletion(next, row.activity.id, row.date), checked ? 'Activity completed.' : 'Activity marked pending.');
     return;
   }
+  pendingWrites++;
   try {
     if (!history) throw new Error('Activity history is unavailable on this device.');
     const generation = store.generation;
@@ -120,7 +122,7 @@ async function setActivityCompleted(row, checked) {
   } catch (failure) {
     await render();
     notice(failure.message, true);
-  }
+  } finally { pendingWrites--; }
 }
 
 async function render() {
@@ -154,7 +156,7 @@ async function render() {
   $('day-prev').disabled = activityDate === '2000-01-01';
   $('day-next').disabled = activityDate === '2100-12-31';
   const rows = rowsForDate({ ...state, completions }, activityDate, isToday);
-  const tracked = rows.filter(row => !row.schedule?.protected);
+  const tracked = rows.filter(tracksCompletion);
   const completed = tracked.filter(row => row.done).length;
   if (!rows.length) filter = 'pending';
   $('activity-controls').hidden = !rows.length;
@@ -165,7 +167,7 @@ async function render() {
   $('filter-done').setAttribute('aria-pressed', String(filter === 'done'));
   const list = $('activity-list'); list.replaceChildren();
   activeCard = null;
-  const visible = rows.filter(row => row.schedule?.protected ? filter === 'pending' : row.done === (filter === 'done'));
+  const visible = rows.filter(row => tracksCompletion(row) ? row.done === (filter === 'done') : filter === 'pending');
   if (!visible.length) {
     if (!rows.length && activityDate >= today) list.append(button('New activity +', () => activityEditor(undefined, activityDate), 'primary today-create'));
     else list.append(element('p', filter === 'done' ? 'No completed activities.' : 'No pending activities.', 'muted list-empty'));
@@ -173,7 +175,7 @@ async function render() {
   $('activity-add').hidden = filter === 'pending' && !rows.length;
   for (const row of visible) {
     if (row.schedule?.protected) {
-      list.append(renderProtectedActivity(row));
+      list.append(renderProtectedActivity(row, isToday));
       continue;
     }
     const timer = state.timer;
@@ -205,17 +207,7 @@ async function render() {
       detail.append(play);
     }
     card.append(detail);
-    if (isToday) {
-      const toggle = button('', async () => {
-        if (activityDate !== dayKey()) { render(); return; }
-        toggle.disabled = true;
-        await setActivityCompleted(row, !row.done);
-        $(filter === 'pending' ? 'filter-pending' : 'filter-done').focus({ preventScroll: true });
-      }, 'activity-complete');
-      toggle.append(icon(row.done ? 'check' : 'circle'));
-      toggle.setAttribute('aria-label', `${row.done ? 'Mark pending' : 'Mark complete'}: ${row.activity.title}`);
-      card.append(toggle);
-    }
+    if (isToday) card.append(completionButton(row));
     list.append(card);
   }
   renderTimer();
@@ -240,8 +232,20 @@ function renderActivityIllustration(row, card) {
   return illustration;
 }
 
-function renderProtectedActivity(row) {
-  const card = element('article', undefined, 'activity-card activity-protected');
+function completionButton(row) {
+  const toggle = button('', async () => {
+    if (activityDate !== dayKey()) { render(); return; }
+    toggle.disabled = true;
+    await setActivityCompleted(row, !row.done);
+    $(filter === 'pending' ? 'filter-pending' : 'filter-done').focus({ preventScroll: true });
+  }, 'activity-complete');
+  toggle.append(icon(row.done ? 'check' : 'circle'));
+  toggle.setAttribute('aria-label', `${row.done ? 'Mark pending' : 'Mark complete'}: ${row.activity.title}`);
+  return toggle;
+}
+
+function renderProtectedActivity(row, isToday) {
+  const card = element('article', undefined, `activity-card activity-protected${row.done ? ' is-done' : ''}`);
   card.dataset.category = row.activity.category;
   const detail = button('', () => activityDetails(row.activity.id, row.date), 'activity-detail');
   const copy = element('span', undefined, 'activity-copy');
@@ -250,6 +254,7 @@ function renderProtectedActivity(row) {
     element('span', `Until ${end} · ${row.activity.details || 'Reserved time'}`, 'activity-meta'));
   detail.append(renderActivityTime(row), renderActivityIllustration(row, card), copy);
   card.append(detail);
+  if (isToday && tracksCompletion(row)) card.append(completionButton(row));
   return card;
 }
 
@@ -418,7 +423,7 @@ async function renderCalendar() {
     const entry = element('div', undefined, 'calendar-entry');
     entry.dataset.category = row.activity.category;
     const details = [row.schedule?.startTime, row.schedule?.protected ? 'Reserved time' : row.activity.category,
-      row.schedule ? `${row.schedule.minutes} min` : '', row.done && !row.schedule?.protected ? 'Done' : ''].filter(Boolean);
+      row.schedule ? `${row.schedule.minutes} min` : '', row.done && tracksCompletion(row) ? 'Done' : ''].filter(Boolean);
     entry.append(element('span', row.activity.title), element('span', details.join(' · '), 'muted'));
     agenda.append(entry);
   }
@@ -455,7 +460,8 @@ function activityEditor(id, startDate = dayKey()) {
   const minutes = field(form, 'Minutes per session', 'number', existing?.minutes ?? 15); minutes.required = true; minutes.min = 1; minutes.max = 1440; minutes.step = 1;
   const startTime = field(form, 'Start time (optional)', 'time', existing?.startTime ?? '');
   startTime.step = 60;
-  const protectedTime = check(form, 'Reserve this time without tracking completion', Boolean(existing?.protected));
+  const protectedTime = check(form, 'Reserve this time without a focus timer', Boolean(existing?.protected));
+  const mealCompletion = check(form, 'Allow marking this reserved time as complete', Boolean(existing?.mealCompletion));
   function syncScheduleFields() {
     interval.disabled = frequency.value !== 'interval';
     interval.required = !interval.disabled;
@@ -464,6 +470,7 @@ function activityEditor(id, startDate = dayKey()) {
     end.parentElement.hidden = end.disabled;
     end.min = date.value;
     startTime.required = protectedTime.checked;
+    mealCompletion.parentElement.hidden = !protectedTime.checked;
   }
   frequency.addEventListener('change', syncScheduleFields);
   date.addEventListener('input', syncScheduleFields);
@@ -480,7 +487,7 @@ function activityEditor(id, startDate = dayKey()) {
       if (id && JSON.stringify(next.activities.find(item => item.id === id)) !== original) throw new Error('This activity changed in another window. Copy your edits, then reopen it.');
       saveActivity(next, { title: title.value.trim(), details: details.value.trim(),
         category: category.value, frequency: frequency.value, startDate: date.value, startTime: startTime.value,
-        minutes: Number(minutes.value), protected: protectedTime.checked,
+        minutes: Number(minutes.value), protected: protectedTime.checked, mealCompletion: mealCompletion.checked,
         intervalDays: interval.disabled ? undefined : Number(interval.value), endDate: end.disabled ? undefined : end.value }, id);
     });
     if (result) closeDialog(); else error.textContent = $('notice').textContent;
@@ -704,6 +711,12 @@ function renderTimer() {
 }
 
 function tick() {
+  if (updatePending && !document.hidden && !modal.open && !pendingWrites && $('ambient').hidden &&
+      $('activity-count-in').hidden && !store.fault) {
+    updatePending = false;
+    window.location.reload();
+    return;
+  }
   const today = dayKey();
   if (today !== lastDay) {
     if (calendarDate === lastDay) calendarDate = today;
@@ -1036,6 +1049,7 @@ function settings() {
     const file = restore.files[0]; if (!file) { restoreFeedback.textContent = 'Select a backup first.'; return; }
     if (file.size > MAX_BACKUP_BYTES) { restoreFeedback.textContent = 'The backup must be no larger than 2.5 MB.'; return; }
     const revision = store.state.revision;
+    pendingWrites++;
     try {
       const historyStamp = browserStorage.getItem(COMPLETIONS_CHANGED_KEY);
       const data = decodeBackup(await file.text());
@@ -1045,6 +1059,7 @@ function settings() {
       if (store.state.weeklyRoutineInstalled) data.weeklyRoutineInstalled = true;
       if (store.state.dailyBasicsInstalled) data.dailyBasicsInstalled = true;
       if (store.state.mealRoutineInstalled) data.mealRoutineInstalled = true;
+      if (data.mealRoutineInstalled) enableMealCompletion(data);
       // Importing a file must not silently grant location sharing or audio/screen permissions.
       data.settings.weather = null; data.settings.weatherDisabled = true; data.settings.keepAwake = false; data.settings.sound = false;
       if (store.generation && !history) throw new Error('Activity history is unavailable on this device.');
@@ -1060,11 +1075,8 @@ function settings() {
       await setKeepAwake(false); wakeStatus = 'Not active';
       closeDialog(); render(); notice('Backup restored. Timer paused; device permissions are off.');
     } catch (failure) { restoreFeedback.textContent = failure.message; }
+    finally { pendingWrites--; }
   }, 'danger-button wide'));
-  divider(modalBody); modalBody.append(button('Check for app updates', async () => {
-    try { await workerRegistration?.update(); notice(workerRegistration ? 'Update check requested. A banner appears if an update is ready.' : 'Offline installation requires HTTPS or localhost.'); }
-    catch { notice('Could not check for updates. Connect to the internet and try again.', true); }
-  }, 'text-button'));
 }
 
 function showSetup() {
@@ -1172,24 +1184,22 @@ function exitAmbient() {
 
 async function registerOffline() {
   if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
+  let hasController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hasController) updatePending = true;
+    hasController = Boolean(navigator.serviceWorker.controller);
+  });
   try {
     workerRegistration = await navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' });
-    function waiting() { $('update-banner').hidden = !workerRegistration.waiting; }
-    waiting();
-    workerRegistration.addEventListener('updatefound', () => {
-      const worker = workerRegistration.installing;
-      worker?.addEventListener('statechange', () => {
-        if (worker.state === 'installed') {
-          if (navigator.serviceWorker.controller) waiting();
-          else notice('Offline files are ready on this device.');
-        }
-      });
-    });
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (refreshRequested) window.location.reload();
-      else if (!modal.open) notice('App files updated. Your saved data is kept.');
-    });
+    checkForUpdate();
   } catch { notice('Offline files could not be installed. Keep the app online and try reopening it.', true); }
+}
+
+function checkForUpdate() {
+  const now = Date.now();
+  if (!workerRegistration || !navigator.onLine || now - lastUpdateCheck < 60000) return;
+  lastUpdateCheck = now;
+  workerRegistration.update().catch(() => {});
 }
 
 const navigationIcons = { today: 'today', calendar: 'calendar', insights: 'stats', lists: 'checklist' };
@@ -1228,12 +1238,6 @@ $('timer-finish').addEventListener('click', () => { if (store.state.timer) stopT
 $('timer-discard').addEventListener('click', () => {
   if (confirm('Discard this timer and its unsaved focus time?')) commit(next => { next.timer = null; }, 'Timer discarded.');
 });
-$('update-install').addEventListener('click', () => {
-  if (modal.open) { notice('Save or close your open form before refreshing.', true); return; }
-  if (store.fault) { notice('Export your recovery file before updating.', true); return; }
-  if (!workerRegistration?.waiting) return;
-  refreshRequested = true; workerRegistration.waiting.postMessage({ type: 'ACTIVATE_UPDATE' });
-});
 for (const name of ['pointerdown', 'keydown', 'scroll']) document.addEventListener(name, () => { lastInteraction = Date.now(); }, { passive: true, capture: true });
 window.addEventListener('storage', event => {
   if (event.key === COMPLETIONS_CHANGED_KEY) { render(); return; }
@@ -1243,18 +1247,21 @@ window.addEventListener('storage', event => {
   if (oldWeather !== JSON.stringify(store.state.settings.weather)) { weatherClient.clear(); weatherError = ''; refreshWeather(); }
   render(); notice('Data changed in another window. Open forms are kept; review changes before saving.');
 });
-window.addEventListener('online', () => { render(); refreshWeather(); });
+window.addEventListener('online', () => { render(); refreshWeather(); checkForUpdate(); });
 window.addEventListener('hashchange', openPreparedRoutine);
 window.addEventListener('offline', () => { render(); renderWeather(); });
-window.addEventListener('pageshow', () => { tick(); refreshWeather(); });
+window.addEventListener('pageshow', () => { tick(); refreshWeather(); checkForUpdate(); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) cancelCountIn();
-  else { lastInteraction = Date.now(); tick(); render(); applyWakeLock(); refreshWeather(); }
+  else { lastInteraction = Date.now(); tick(); render(); applyWakeLock(); refreshWeather(); checkForUpdate(); }
 });
 
-if (!store.fault && (!store.state.weeklyRoutineInstalled || !store.state.dailyBasicsInstalled || !store.state.mealRoutineInstalled)) {
+if (!store.fault && (!store.state.weeklyRoutineInstalled || !store.state.dailyBasicsInstalled || !store.state.mealRoutineInstalled || !store.state.mealCompletionInstalled)) {
   let added = 0;
-  if (commit(next => { added = installWeeklyRoutine(next) + installMealRoutine(next); }, '') && added) {
+  if (commit(next => {
+    added = installWeeklyRoutine(next) + installMealRoutine(next);
+    enableMealCompletion(next);
+  }, '') && added) {
     notice('Your routine is ready.');
   }
 } else render();
@@ -1263,5 +1270,7 @@ tick(); registerOffline(); refreshWeather();
 if (store.state.settings.keepAwake) applyWakeLock();
 setInterval(() => { if (!document.hidden) tick(); }, 1000);
 setInterval(() => {
-  if (!$('ambient').hidden && !document.hidden) { renderWeather(); refreshWeather(); }
+  if (document.hidden) return;
+  checkForUpdate();
+  if (!$('ambient').hidden) { renderWeather(); refreshWeather(); }
 }, 60000);

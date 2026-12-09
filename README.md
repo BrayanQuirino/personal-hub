@@ -17,7 +17,7 @@ HTML semántico, CSS responsive y JavaScript con módulos ES nativos. Sin framew
 | `docs/src/platform.js` | Audio, Wake Lock, descargas y enlaces a Atajos |
 | `docs/src/weather.js` | Clima opcional, caché y límite de consultas |
 | `docs/src/app.js` | Interfaz y coordinación de efectos del navegador |
-| `docs/sw.js` | Archivos offline y actualizaciones aceptadas por el usuario |
+| `docs/sw.js` | Archivos offline y actualizaciones automáticas |
 
 Se eligió JavaScript modular en lugar de añadir TypeScript y un compilador: mantiene la publicación estática directa y la ejecución ligera. Los datos importados se validan en tiempo de ejecución; la lógica de dominio está separada de la interfaz.
 

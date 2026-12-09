@@ -1,6 +1,6 @@
 /* Change VERSION whenever any shell file changes. Never cache personal data or weather requests. */
 const PREFIX = `personal-hub-shell:${new URL(self.registration.scope).pathname}:`;
-const VERSION = `${PREFIX}v19`;
+const VERSION = `${PREFIX}v20`;
 const FILES = [
   './', './index.html', './styles.css', './manifest.webmanifest',
   './src/app.js', './src/domain.js', './src/schema.js', './src/storage.js', './src/completion-storage.js',
@@ -14,8 +14,11 @@ const FILES = [
 const SHELL_URLS = new Set(FILES.map(file => new URL(file, self.registration.scope).href));
 
 self.addEventListener('install', event => {
-  // No automatic skipWaiting: a complete new shell is installed before the user accepts an update.
-  event.waitUntil(caches.open(VERSION).then(cache => cache.addAll(FILES.map(file => new Request(new URL(file, self.registration.scope), { cache: 'reload' })))));
+  event.waitUntil((async () => {
+    const cache = await caches.open(VERSION);
+    await cache.addAll(FILES.map(file => new Request(new URL(file, self.registration.scope), { cache: 'reload' })));
+    await self.skipWaiting();
+  })());
 });
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {

@@ -2,10 +2,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addBirthdays, addRoutinePlan, applyTimedRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, dayKey, addDays, installMealRoutine, installWeeklyRoutine, startActivityTimer, timeAtEnd, validDay, saveActivity, isDue, rowsForDate, toggleCompletion,
-  toggleArchive, createTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats } from '../docs/src/domain.js';
+  toggleArchive, createTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats, enableMealCompletion, tracksCompletion } from '../docs/src/domain.js';
 import { decodeBackup, emptyState, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan, validateState } from '../docs/src/schema.js';
 
 const stamp = (date, time = '12:00:00') => new Date(`${date}T${time}`).getTime();
+test('installed meals can be completed without starting a timer or changing past totals', () => {
+  const yesterday = '2026-12-07';
+  const today = '2026-12-08';
+  const state = emptyState();
+  installMealRoutine(state, yesterday);
+  enableMealCompletion(state, today);
+  const restored = decodeBackup(encodeBackup(state));
+  const meals = rowsForDate(restored, today).filter(row => row.schedule.protected);
+  assert.equal(meals.length, 3);
+  assert.ok(meals.every(tracksCompletion));
+  assert.equal(rowsForDate(restored, yesterday).filter(row => row.schedule.protected && tracksCompletion(row)).length, 0);
+  const lunch = meals.find(row => row.activity.title === 'Lunch');
+  toggleCompletion(restored, lunch.activity.id, today, stamp(today));
+  assert.equal(periodStats(restored, 'month', today.slice(0, 7), today).done, 1);
+  assert.throws(() => startActivityTimer(restored, lunch.activity.id, today, today, stamp(today)), /no longer available/);
+});
+
 function fixture(frequency = 'daily', startDate = '2026-12-01') {
   const state = emptyState();
   saveActivity(state, { title: 'Read', details: '', category: 'Learning', frequency, startDate, minutes: 15 }, undefined, startDate, stamp(startDate));

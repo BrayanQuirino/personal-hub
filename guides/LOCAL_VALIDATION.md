@@ -55,8 +55,8 @@ En localhost se permite Service Worker. Espera a la instalación; recarga una ve
 - [ ] Cambia a Offline en Network y recarga. Deben cargar interfaz, iconos y módulos; crear/editar tareas sigue funcionando.
 - [ ] El clima no impide abrir la app sin conexión; muestra la última observación o un estado de indisponibilidad.
 - [ ] Exporta una copia. Modifica localmente un texto visible y cambia el sufijo `v1` del cache VERSION en `docs/sw.js` a `v2`.
-- [ ] Vuelve a Online. Usa Check for app updates; espera el banner. La pantalla actual permanece en su versión hasta aceptar.
-- [ ] Guarda o cierra formularios, pulsa Refresh safely. Comprueba el texto nuevo y que tareas, notas, sesiones y timer sobrevivan.
+- [ ] Vuelve a Online. Comprueba que la versión nueva se descarga y que un formulario abierto conserva su contenido.
+- [ ] Guarda o cierra el formulario. Comprueba la recarga automática y que tareas, notas, sesiones y temporizador sobrevivan.
 - [ ] Vuelve a Offline y recarga. La nueva versión debe funcionar sin internet. Confirma que solo se limpió el caché de este scope, no datos de usuario ni otros proyectos.
 
 No subas los cambios de validación de ejemplo al repositorio sin revisarlos.

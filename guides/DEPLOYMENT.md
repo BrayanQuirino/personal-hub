@@ -14,6 +14,6 @@ No hay compilación de la aplicación ni workflows de pruebas. **GitHub Pages us
 
 Todos los recursos son relativos; manifest y Service Worker están limitados al subdirectorio. `.nojekyll` evita el procesamiento Jekyll del contenido estático. El contenido del repositorio y los archivos alojados serán públicos; tus datos se crean en el navegador y nunca deben guardarse en `docs/`.
 
-Para actualizar la app, incrementa VERSION en `docs/sw.js` junto con cualquier modificación de archivos del shell y mantén su lista FILES completa. Publica el conjunto coherente en un solo commit. El usuario verá un banner para aceptar la versión nueva. El esquema de datos se mantiene separado del número de versión del caché.
+Para actualizar la app, incrementa VERSION en `docs/sw.js` junto con cualquier modificación de archivos del shell y mantén su lista FILES completa. Publica el conjunto coherente en un solo commit. La app descarga la versión completa y recarga automáticamente cuando la pantalla principal está disponible. El esquema de datos se mantiene separado del número de versión del caché.
 
 Fuente oficial: https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site

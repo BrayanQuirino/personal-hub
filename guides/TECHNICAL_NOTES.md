@@ -16,7 +16,7 @@ El temporizador persiste intervalos y el inicio del tramo activo. Al volver se c
 | --- | --- |
 | PWA instalable | Manifest, iconos PNG y meta de Apple; instalación manual desde Safari. |
 | Offline | Shell completo en caché tras instalación correcta; los datos personales siguen en almacenamiento local. |
-| Actualización | Caché versionada; sin skipWaiting automático. Activación tras botón del usuario; la base local no se borra. |
+| Actualización | Caché versionada. Activación automática tras descargar el shell completo. La recarga espera hasta que se cierre el formulario y terminen las escrituras en curso. |
 | Audio | Web Audio tras gesto explícito, únicamente con app visible. No promete alarma en segundo plano. |
 | Wake Lock | Detección y solicitud con manejo del rechazo. iOS 16 puede fallar en Home Screen; se documenta Auto-Lock manual. |
 | Web Push | iOS 16.4+ lo admite en apps añadidas a Home Screen, con permiso por gesto. Este MVP **no** incorpora remitente/servidor push ni finge que un setTimeout sea un recordatorio del sistema. |
