@@ -333,6 +333,31 @@
 .checklist-add button{padding-inline:11px;background:var(--list-accent)}
 .checklist-settings{min-height:44px}
 .ambient-timer{background:linear-gradient(150deg,#1b2848c7,#0c1429df);border-color:#94b8e063}
+.spending-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:8px 0 12px}
+.spending-tabs button{min-height:44px}
+.spending-tabs button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);font-weight:700}
+.spending-total{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:12px 16px;margin-bottom:12px}
+.spending-amount{display:block;font:600 clamp(30px,9vw,42px)/1.2 var(--numbers);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.spending-total .hint{margin-top:4px}
+#spending-summary h2{margin:12px 0 3px}
+.spending-search{margin-bottom:4px}
+.spending-line{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;padding:6px 0;text-align:left;border-bottom:1px solid var(--line)}
+.spending-line strong{font-size:14px;overflow-wrap:anywhere}
+.spending-line p{font-size:12px}
+.spending-value{flex-shrink:0;font-family:var(--numbers);font-variant-numeric:tabular-nums}
+.spending-row-button{padding:0;width:100%;min-width:0;min-height:44px}
+.spending-row-button[data-category] .spending-line>div::before{content:"";display:inline-block;width:8px;height:8px;margin-inline-end:7px;border-radius:50%;background:var(--category-color,var(--accent))}
+.spending-row-button[data-category="Household"]{--category-color:#ffbc79}
+.spending-row-button[data-category="Eating out"]{--category-color:#76ddbd}
+.spending-row-button[data-category="Transport"]{--category-color:#84baff}
+.spending-row-button[data-category="Health"]{--category-color:#ff93ad}
+.spending-row-button[data-category="Other"]{--category-color:var(--muted)}
+.spending-product{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border-bottom:1px solid var(--line)}
+.spending-product .spending-line{border:0;flex-wrap:wrap}
+.spending-product>button.secondary{padding:8px 10px;white-space:nowrap}
+.spending-actions{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;padding-top:8px;flex-shrink:0}
+.spending-actions button{padding-inline:10px}
+#modal-content form:has(.spending-line)>.wide+.wide{margin-top:8px}
 #ambient-countdown{font-family:var(--numbers)}
 @media (max-width:600px) and (orientation:portrait){
   .app-header{padding-top:0}

@@ -6,6 +6,7 @@ import { COMPLETIONS_CHANGED_KEY, openCompletionStorage } from './completion-sto
 import { enableAudio, audioReady, playChime, setKeepAwake, shortcutURL, downloadText, getApproximateLocation } from './platform.js';
 import { clearAppleWeather, createWeatherClient, DEFAULT_WEATHER_LOCATION, readAppleWeather, saveAppleWeather, weatherDescription } from './weather.js';
 import { activityArt, icon } from './activity-icons.js';
+import { createSpendingView } from './spending-view.js';
 
 const $ = id => document.getElementById(id);
 // Access storage lazily: even reading window.localStorage may throw in restricted browsers.
@@ -213,6 +214,7 @@ async function render() {
   renderTimer();
   if (view === 'insights') renderInsights();
   if (view === 'lists') renderLists();
+  if (view === 'spending') renderSpending();
   if (view === 'calendar') renderCalendar();
   renderWeather();
   content.scrollTop = scrollTop;
@@ -262,7 +264,8 @@ async function navigate(next) {
   cancelCountIn();
   view = next;
   if (next === 'today') { activityDate = dayKey(); filter = 'pending'; }
-  for (const item of ['today', 'calendar', 'insights', 'lists']) $(`${item}-view`).hidden = item !== next;
+  for (const item of ['today', 'calendar', 'insights', 'lists', 'spending']) $(`${item}-view`).hidden = item !== next;
+  $('spending-actions').hidden = next !== 'spending';
   document.querySelectorAll('[data-view]').forEach(node => {
     if (node.dataset.view === next) node.setAttribute('aria-current', 'page'); else node.removeAttribute('aria-current');
   });
@@ -1202,7 +1205,9 @@ function checkForUpdate() {
   workerRegistration.update().catch(() => {});
 }
 
-const navigationIcons = { today: 'today', calendar: 'calendar', insights: 'stats', lists: 'checklist' };
+const renderSpending = createSpendingView({ $, store, commit, element, button, openDialog, closeDialog,
+  modal, modalBody, field, choice, check, formError, formatDate, notice });
+const navigationIcons = { today: 'today', calendar: 'calendar', insights: 'stats', lists: 'checklist', spending: 'wallet' };
 document.querySelectorAll('[data-view]').forEach(node => {
   node.prepend(icon(navigationIcons[node.dataset.view]));
   node.addEventListener('click', () => navigate(node.dataset.view));

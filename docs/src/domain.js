@@ -114,6 +114,74 @@ export function scheduleOn(activity, date) {
   return undefined;
 }
 
+export const SPENDING_CATEGORIES = ['Groceries', 'Household', 'Eating out', 'Transport', 'Health', 'Other'];
+export const STOCK_UNITS = ['unit', 'pack', 'carton', 'bottle', 'bag', 'kg', 'g', 'L', 'mL'];
+
+export function productKey(name, unit) {
+  return JSON.stringify([name.trim().normalize('NFC').toLowerCase().replace(/\s+/g, ' '), unit]);
+}
+
+export function receiptKey({ merchant, date, totalCents, lines }) {
+  return JSON.stringify([merchant.trim().toLowerCase().replace(/\s+/g, ' '), date, totalCents,
+    lines.map(line => JSON.stringify([line.name.trim().toLowerCase(), line.quantity, line.unit, line.cents])).sort()]);
+}
+
+export function setStock(state, { name, unit, quantity }, date, kind = 'count') {
+  state.spending ??= { receipts: [], products: [] };
+  const key = productKey(name, unit);
+  let product = state.spending.products.find(item => productKey(item.name, item.unit) === key);
+  if (!product) {
+    product = { id: uid(), name, unit, quantity: 0, updated: date, started: null, cycles: [] };
+    state.spending.products.push(product);
+  }
+  const next = kind === 'purchase' ? Math.round((product.quantity + quantity) * 1000) / 1000 : quantity;
+  if (kind === 'consume' && (next >= product.quantity || date < product.updated)) throw new Error('Stock changed. Review the current quantity.');
+  if (!next) {
+    if (kind === 'consume' && product.started && product.started <= date) {
+      const days = Math.round((Date.parse(date) - Date.parse(product.started)) / 86400000);
+      product.cycles.push({ date, days });
+      product.cycles = product.cycles.slice(-120);
+    }
+    product.started = null;
+  } else if (!product.quantity && kind === 'purchase') {
+    product.started = date;
+  } else if (kind === 'purchase' && product.started && date < product.started) {
+    product.started = date;
+  } else if (kind === 'count' && next !== product.quantity) {
+    product.started = null;
+  }
+  product.quantity = next;
+  if (date > product.updated) product.updated = date;
+  return product;
+}
+
+export function saveReceipt(state, receipt, today = dayKey()) {
+  if (receipt.date > today) throw new Error('Choose a receipt date on or before today.');
+  state.spending ??= { receipts: [], products: [] };
+  const key = receiptKey(receipt);
+  if (state.spending.receipts.some(item => receiptKey(item) === key)) throw new Error('This receipt is already recorded.');
+  state.spending.receipts.push({ ...receipt, id: uid() });
+  for (const line of receipt.lines) {
+    if (line.stock) setStock(state, line, receipt.date, 'purchase');
+  }
+}
+
+export function spendingSummary(receipts, start, end) {
+  const entries = receipts.filter(item => item.date >= start && item.date <= end).reverse().sort((a, b) => b.date.localeCompare(a.date));
+  const categories = new Map(SPENDING_CATEGORIES.map(category => [category, 0]));
+  let total = 0;
+  for (const receipt of entries) {
+    total += receipt.totalCents;
+    let remainder = receipt.totalCents;
+    for (const line of receipt.lines) {
+      categories.set(line.category, categories.get(line.category) + line.cents);
+      remainder -= line.cents;
+    }
+    categories.set(receipt.category, categories.get(receipt.category) + remainder);
+  }
+  return { entries, total, categories: [...categories].filter(([, cents]) => cents > 0).sort((a, b) => b[1] - a[1]) };
+}
+
 export function isDue(activity, date) {
   if (activity.archives.some(range => date >= range.from && (range.until === null || date < range.until))) return false;
   const schedule = scheduleOn(activity, date);

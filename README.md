@@ -2,7 +2,7 @@
 
 Panel personal creado desde cero para **iPhone 8 / iOS 16.7.16**. Interfaz en inglés y modo oscuro, datos en el dispositivo y presupuesto de $0 MXN.
 
-**Estado:** implementación inicial en `feat/personal-hub-v1`. Sitio sin publicar. Pruebas preparadas pero **no ejecutadas**: se deben ejecutar exclusivamente en la computadora local del usuario. No hay workflows de pruebas ni CI.
+**Estado:** PWA publicada desde `main` en GitHub Pages. Las pruebas se ejecutan exclusivamente en la computadora local del usuario. No hay workflows de pruebas ni CI de pruebas.
 
 ## Arquitectura
 
@@ -17,6 +17,7 @@ HTML semántico, CSS responsive y JavaScript con módulos ES nativos. Sin framew
 | `docs/src/platform.js` | Audio, Wake Lock, descargas y enlaces a Atajos |
 | `docs/src/weather.js` | Clima opcional, caché y límite de consultas |
 | `docs/src/app.js` | Interfaz y coordinación de efectos del navegador |
+| `docs/src/spending-view.js` | Panel de gastos, revisión de tickets e inventario |
 | `docs/sw.js` | Archivos offline y actualizaciones automáticas |
 
 Se eligió JavaScript modular en lugar de añadir TypeScript y un compilador: mantiene la publicación estática directa y la ejecución ligera. Los datos importados se validan en tiempo de ejecución; la lógica de dominio está separada de la interfaz.

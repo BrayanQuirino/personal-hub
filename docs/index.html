@@ -78,6 +78,19 @@
         <div id="checklists" class="checklists"></div>
         <details id="saved-notes" hidden><summary>Saved notes</summary><div id="notes-list" class="notes-list"></div></details>
       </section>
+      <section id="spending-view" aria-labelledby="spending-title" hidden>
+        <h1 id="spending-title" class="today-title">Spending</h1>
+        <div class="segmented spending-tabs" role="group" aria-label="Spending views">
+          <button type="button" id="spending-overview" aria-controls="spending-summary" aria-pressed="true">Overview</button>
+          <button type="button" id="spending-inventory" aria-controls="spending-stock" aria-pressed="false">Inventory</button>
+        </div>
+        <div id="spending-summary"></div>
+        <div id="spending-stock" hidden>
+          <label class="field spending-search">Find a product<input id="product-search" type="search" placeholder="e.g. milk" autocomplete="off"></label>
+          <div class="section-heading"><h2>Inventory</h2><button type="button" id="stock-add" class="text-button">+ Count product</button></div>
+          <div id="stock-products"></div>
+        </div>
+      </section>
     </main>
       <div id="activity-count-in" class="activity-count-in" role="status" aria-atomic="true" tabindex="-1" hidden></div>
     </div>
@@ -93,11 +106,16 @@
         <button type="button" id="timer-discard" class="text-button">Discard</button>
       </div>
     </section>
+    <div id="spending-actions" class="spending-actions" hidden>
+      <button type="button" id="expense-add" class="secondary">Add expense</button>
+      <button type="button" id="receipt-import" class="primary">Import receipt</button>
+    </div>
     <nav class="top-nav" aria-label="Main navigation">
       <button type="button" data-view="today" aria-current="page">Today</button>
       <button type="button" data-view="calendar">Calendar</button>
       <button type="button" data-view="insights">Insights</button>
       <button type="button" data-view="lists">Lists</button>
+      <button type="button" data-view="spending">Spending</button>
     </nav>
     <footer class="app-footer"><span id="connection-status"><i aria-hidden="true"></i> Saved on this device</span><button type="button" id="setup-open" class="text-button">iPhone setup</button></footer>
   </div>

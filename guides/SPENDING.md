@@ -1,0 +1,33 @@
+# Spending and Inventory
+
+Open **Spending** to see recorded MXN expenses by month. **Add expense** records a total without updating stock. **Inventory → Count product** sets the amount currently on hand. Reuse the same product name and unit in subsequent imports, or change them in the receipt review to match the existing product.
+
+## Receipt import
+
+Ask for a Personal Hub receipt JSON after sharing a photo in the chat. Save the file to Files, then choose **Spending → Import receipt**. Check the total, open any flagged items and confirm which items belong in inventory. Save once. Product names should be consistent across tickets. Each line amount is the full line cost in cents after discounts. The receipt category covers any amount left over. An optional line note flags details to check before saving.
+
+```json
+{
+  "format": "personal-hub-receipt",
+  "version": 1,
+  "currency": "MXN",
+  "receipt": {
+    "merchant": "Example shop",
+    "date": "2026-12-08",
+    "totalCents": 9400,
+    "category": "Groceries",
+    "lines": [
+      { "name": "Eggs", "quantity": 12, "unit": "unit", "cents": 5400, "category": "Groceries", "stock": true },
+      { "name": "Tomatoes", "quantity": 1, "unit": "kg", "cents": 4000, "category": "Groceries", "stock": true }
+    ]
+  }
+}
+```
+
+Categories are Groceries, Household, Eating out, Transport, Health and Other. Units are unit, pack, carton, bottle, bag, kg, g, L and mL. Keep receipt images and imported files out of the repository.
+
+## Stock and another iPhone
+
+Use **Used up** or **Use some** to log consumption. A measured cycle runs from the purchase that started the stock until the stock reaches zero. Adding more before running out extends that cycle. A manual adjustment clears the start date when the quantity changes, so an estimated count does not produce a measured cycle.
+
+The same GitHub Pages app works as an installable PWA on both phones. Use **Settings → Export JSON backup** on the old phone and move the file with AirDrop or Files. On the new phone, add Personal Hub from Safari to the Home Screen, open it from its icon, and use **Settings → Restore selected backup**. Restoring replaces local data. Each phone subsequently keeps its own local records.

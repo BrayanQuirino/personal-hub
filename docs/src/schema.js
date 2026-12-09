@@ -1,4 +1,4 @@
-import { birthdayKey, CATEGORIES, MAX_BIRTHDAYS, MAX_REPEAT_DAYS, validDay, validStartTime } from './domain.js';
+import { birthdayKey, CATEGORIES, MAX_BIRTHDAYS, MAX_REPEAT_DAYS, validDay, validStartTime, productKey, receiptKey, SPENDING_CATEGORIES, STOCK_UNITS } from './domain.js';
 
 export const MAX_BACKUP_BYTES = 2500000;
 export function emptyState() {
@@ -16,6 +16,67 @@ function id(value) { return typeof value === 'string' && /^[a-zA-Z0-9-]{1,160}$/
 function list(value, limit) { return Array.isArray(value) && value.length <= limit; }
 function unique(items, key) { return new Set(items.map(key)).size === items.length; }
 function category(value) { return CATEGORIES.includes(value); }
+
+export const MAX_RECEIPT_BYTES = 100000;
+const cents = (value, min = 0) => Number.isInteger(value) && number(value, min, 100000000);
+const stockQuantity = (value, min = 0) => number(value, min, 1000000) && Math.round(value * 1000) / 1000 === value;
+
+export function validateReceipt(receipt) {
+  if (!object(receipt) || !text(receipt.merchant, 120) || !validDay(receipt.date) || !cents(receipt.totalCents, 1) ||
+      !SPENDING_CATEGORIES.includes(receipt.category) || !list(receipt.lines, 120)) {
+    throw new Error('Check the store, date, category and total (MXN). The limit is 120 items per receipt.');
+  }
+  const lines = receipt.lines.map(line => {
+    if (!object(line) || !text(line.name, 100) || !SPENDING_CATEGORIES.includes(line.category) ||
+        !cents(line.cents) || !stockQuantity(line.quantity, 0.001) || !STOCK_UNITS.includes(line.unit) ||
+        typeof line.stock !== 'boolean' || (line.note !== undefined && !text(line.note, 200, true))) {
+      throw new Error('Check the name, amount, quantity and unit of each item.');
+    }
+    const clean = { name: line.name.trim(), category: line.category, cents: line.cents,
+      quantity: line.quantity, unit: line.unit, stock: line.stock };
+    if (line.note?.trim()) clean.note = line.note.trim();
+    return clean;
+  });
+  if (lines.reduce((sum, line) => sum + line.cents, 0) > receipt.totalCents) {
+    throw new Error('Item amounts exceed the receipt total. Apply any discounts before saving.');
+  }
+  return { merchant: receipt.merchant.trim(), date: receipt.date, totalCents: receipt.totalCents,
+    category: receipt.category, lines };
+}
+
+export function decodeReceipt(raw) {
+  if (new TextEncoder().encode(raw).length > MAX_RECEIPT_BYTES) throw new Error('The receipt file is too large.');
+  let data;
+  try { data = JSON.parse(raw); } catch { throw new Error('Choose a valid receipt JSON file.'); }
+  if (data?.format !== 'personal-hub-receipt' || data.version !== 1 || data.currency !== 'MXN') {
+    throw new Error('Choose a Personal Hub receipt JSON file in MXN.');
+  }
+  return validateReceipt(data.receipt);
+}
+
+function validateSpending(spending) {
+  requireValue(object(spending) && list(spending.receipts, 10000) && list(spending.products, 3000), 'spending collections.');
+  const receipts = spending.receipts.map(receipt => {
+    requireValue(id(receipt?.id), 'receipt ID.');
+    return { ...validateReceipt(receipt), id: receipt.id };
+  });
+  requireValue(unique(receipts, receipt => receipt.id) && unique(receipts, receiptKey), 'duplicate receipts.');
+  const products = spending.products.map(product => {
+    requireValue(object(product) && id(product.id) && text(product.name, 100) && STOCK_UNITS.includes(product.unit) &&
+      stockQuantity(product.quantity) && validDay(product.updated) &&
+      (product.started === null || (product.quantity > 0 && validDay(product.started) && product.started <= product.updated)) &&
+      list(product.cycles, 120), 'inventory product.');
+    const cycles = product.cycles.map(cycle => {
+      requireValue(object(cycle) && validDay(cycle.date) && cycle.date <= product.updated &&
+        Number.isInteger(cycle.days) && number(cycle.days, 0, 40000), 'inventory cycle.');
+      return { date: cycle.date, days: cycle.days };
+    });
+    return { id: product.id, name: product.name.trim(), unit: product.unit, quantity: product.quantity,
+      updated: product.updated, started: product.started, cycles };
+  });
+  requireValue(unique(products, product => product.id) && unique(products, product => productKey(product.name, product.unit)), 'duplicate inventory products.');
+  return { receipts, products };
+}
 
 export function parseBirthdayList(input) {
   if (typeof input !== 'string' || input.length > 70000) throw new Error('The birthday list is too long.');
@@ -236,6 +297,7 @@ export function validateState(input) {
     requireValue(typeof input[marker] === 'boolean', 'routine installation marker.');
     clean[marker] = input[marker];
   }
+  if (input.spending !== undefined) clean.spending = validateSpending(input.spending);
   return clean;
 }
 
