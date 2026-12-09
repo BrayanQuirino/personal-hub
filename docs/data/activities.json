@@ -83,6 +83,13 @@
       "minutes": 30,
       "frequency": "weekly",
       "startTime": "20:15"
+    },
+    {
+      "id": "chat-20261209-stock-pantry",
+      "title": "Stock Pantry",
+      "category": "Home",
+      "date": "2026-12-09",
+      "minutes": 30
     }
   ]
 }
