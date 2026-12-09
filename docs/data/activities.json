@@ -29,6 +29,15 @@
       "category": "Personal",
       "date": "2026-12-09",
       "minutes": 30
+    },
+    {
+      "id": "chat-20261209-christmas-lights",
+      "title": "Turn off Christmas lights",
+      "category": "Home",
+      "date": "2026-12-09",
+      "minutes": 1,
+      "frequency": "daily",
+      "startTime": "08:00"
     }
   ]
 }
