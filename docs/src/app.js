@@ -31,6 +31,7 @@ let processingTimer = false, failedTimerId = null;
 let countIn = null;
 let activeCard = null, ambientHandoffTimeout = null;
 let cardCompletionInProgress = false;
+let cardExitDate = null;
 const openLists = new Set();
 let listsOpened = false;
 let agendaRender = 0;
@@ -134,6 +135,7 @@ async function setActivityCompleted(row, checked) {
 }
 
 async function render() {
+  if (view === 'today' && activityDate === cardExitDate) return;
   const state = store.state, renderId = ++agendaRender;
   let completions = [];
   if (view === 'today') {
@@ -247,19 +249,39 @@ async function completeFromCard(row, control, removeCard, beforeSave) {
   if (cardCompletionInProgress || activityDate !== dayKey()) return;
   const list = $('activity-list');
   const tile = control.closest('[data-card-key]');
-  const motion = removeCard && !row.done && tile?.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const positions = motion ? new Map([...list.children].filter(card => card.dataset.cardKey)
+  const departing = removeCard && !row.done && tile?.parentElement === list;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const positions = departing && !reducedMotion ? new Map([...list.children].filter(card => card.dataset.cardKey)
     .map(card => [card.dataset.cardKey, card.getBoundingClientRect()])) : null;
   const date = activityDate;
   control.disabled = true;
   cardCompletionInProgress = true;
   pendingWrites++;
   try {
-    const shrink = motion ? tile.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.12)', opacity: 0 }],
-      { duration: 185, easing: 'cubic-bezier(.4,0,.85,.45)', fill: 'forwards' }) : null;
-    if (shrink) await shrink.finished.catch(() => {});
+    if (!row.done) {
+      const checkmark = icon('check');
+      control.replaceChildren(checkmark);
+      if (departing) {
+        cardExitDate = date;
+        tile.classList.add('card-completing');
+      } else {
+        control.classList.add('step-completing');
+      }
+      const target = departing ? tile : control;
+      await new Promise(resolve => {
+        const timeout = setTimeout(finish, departing && !reducedMotion ? 510 : 290);
+        function finish(event) {
+          if (event && event.target !== target) return;
+          clearTimeout(timeout);
+          target.removeEventListener('animationend', finish);
+          resolve();
+        }
+        target.addEventListener('animationend', finish);
+      });
+      cardExitDate = null;
+    }
     if (activityDate !== date || dayKey() !== date || (beforeSave && !beforeSave())) {
-      shrink?.cancel();
+      render();
       return;
     }
     const saved = await setActivityCompleted(row, !row.done);
@@ -269,8 +291,11 @@ async function completeFromCard(row, control, removeCard, beforeSave) {
         if (!previous) continue;
         const rect = card.getBoundingClientRect();
         const x = previous.left - rect.left, y = previous.top - rect.top;
-        if (x || y) card.animate([{ transform: `translate(${x}px,${y}px)` }, { transform: 'none' }],
-          { duration: 235, easing: 'cubic-bezier(.2,.8,.25,1)' });
+        if (x || y) {
+          card.style.setProperty('--card-shift-x', `${x}px`);
+          card.style.setProperty('--card-shift-y', `${y}px`);
+          card.classList.add('card-settling');
+        }
       }
     }
     if (view === 'today') {
@@ -279,6 +304,7 @@ async function completeFromCard(row, control, removeCard, beforeSave) {
       (focus ?? $('content')).focus({ preventScroll: true });
     }
   } finally {
+    cardExitDate = null;
     control.disabled = false;
     pendingWrites--;
     cardCompletionInProgress = false;

@@ -275,6 +275,22 @@
 .activity-play svg,.activity-complete svg{width:18px;height:18px}
 .activity-play svg{fill:currentColor;stroke:none}
 .activity-card.is-done .activity-complete{color:var(--accent);background:var(--surface-2)}
+.activity-card.card-completing{animation:activity-card-shrink 420ms cubic-bezier(.42,0,.55,1) both;pointer-events:none}
+.activity-card.card-settling{animation:activity-card-settle 350ms cubic-bezier(.2,.75,.28,1) both}
+.step-completing,.card-completing button:disabled{color:var(--accent);opacity:1}
+.step-completing{animation:activity-step-check 200ms ease-out both}
+@keyframes activity-card-shrink{
+  0%{transform:scale(1);opacity:1}
+  24%{transform:scale(1.045);opacity:1}
+  100%{transform:scale(.1);opacity:0}
+}
+@keyframes activity-card-settle{from{transform:translate(var(--card-shift-x),var(--card-shift-y))}to{transform:none}}
+@keyframes activity-step-check{from{opacity:.65}to{opacity:1}}
+@keyframes activity-card-fade{from{opacity:1}to{opacity:0}}
+@media(prefers-reduced-motion:reduce){
+  .activity-card.card-completing{animation:activity-card-fade 180ms ease-out both}
+  .activity-card.card-settling{animation:none}
+}
 .activity-card-active{
   display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;gap:5px;padding:8px 9px;
   border-color:var(--activity-tone);
