@@ -333,6 +333,44 @@ export function installWeeklyRoutine(state, today = dayKey()) {
   return added;
 }
 
+export function installAcademyRoutine(state, today = dayKey()) {
+  if (state.academyRoutineInstalled) return 0;
+  const plan = [
+    ['Claude Academy', 'wed', '16:00'], ['Claude Academy', 'fri', '16:00'],
+    ['OpenAI Academy', 'thu', '17:30'], ['OpenAI Academy', 'sun', '16:00']
+  ];
+  const weekdays = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  const toMinutes = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+  const minutes = 60;
+  let added = 0;
+  for (const [title, day, preferred] of plan) {
+    const weekday = weekdays.indexOf(day);
+    const first = addDays(today, (weekday - parseDay(today).getDay() + 7) % 7);
+    if (!validDay(first)) continue;
+    const alreadyScheduled = state.activities.some(activity => {
+      const schedule = scheduleOn(activity, today);
+      return activity.title === title && schedule?.frequency === 'weekly' && parseDay(schedule.startDate).getDay() === weekday;
+    });
+    if (alreadyScheduled) continue;
+    const nextFour = [first, addDays(first, 7), addDays(first, 14), addDays(first, 21)].filter(validDay);
+    const blocked = nextFour.flatMap(date => [date, addDays(date, -1)].flatMap((sourceDay, priorDay) =>
+      state.activities.filter(activity => isDue(activity, sourceDay))
+        .map(activity => scheduleOn(activity, sourceDay)).filter(schedule => schedule.startTime)
+        .map(schedule => {
+          const start = toMinutes(schedule.startTime) - priorDay * 1440;
+          return [start, start + schedule.minutes];
+        })));
+    const startTime = [preferred, '16:00', '17:30', '09:15', '12:00', '20:15', '21:30'].find(time => {
+      const start = toMinutes(time);
+      return blocked.every(([otherStart, otherEnd]) => start + minutes <= otherStart || start >= otherEnd);
+    });
+    saveActivity(state, { title, category: 'Learning', details: '', frequency: 'weekly', startDate: first, minutes, startTime }, undefined, today);
+    added++;
+  }
+  state.academyRoutineInstalled = true;
+  return added;
+}
+
 export function installMealRoutine(state, today = dayKey()) {
   if (state.mealRoutineInstalled) return 0;
   let added = 0;

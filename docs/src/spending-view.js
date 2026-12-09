@@ -4,6 +4,9 @@ import { decodeReceipt, MAX_RECEIPT_BYTES, validateReceipt } from './schema.js';
 import { icon } from './activity-icons.js';
 
 const money = new Intl.NumberFormat('en-MX', { style: 'currency', currency: 'MXN', currencyDisplay: 'narrowSymbol' });
+const percent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 1 });
+const spendingColors = { Groceries: '#be9cff', Household: '#ffbc79', 'Eating out': '#76ddbd',
+  Transport: '#84baff', Health: '#ff93ad', Other: '#aab7cc' };
 const amount = cents => money.format(cents / 100);
 const options = values => values.map(value => [value, value]);
 const stockLabel = product => `${product.quantity} ${product.unit}${product.quantity !== 1 && ['unit', 'pack', 'carton', 'bottle', 'bag'].includes(product.unit) ? 's' : ''}`;
@@ -31,12 +34,6 @@ export function createSpendingView({ $, store, commit, element, button, openDial
     row.append(copy);
     if (value !== undefined) row.append(element('strong', value, 'spending-value'));
     return row;
-  }
-
-  function receiptDetails(receipt) {
-    openDialog(receipt.merchant);
-    modalBody.append(line(formatDate(receipt.date), receipt.category, `${amount(receipt.totalCents)} MXN`));
-    for (const item of receipt.lines) modalBody.append(line(item.name, `${stockLabel(item)} · ${item.category}`, amount(item.cents)));
   }
 
   function renderSummary() {
@@ -74,8 +71,18 @@ export function createSpendingView({ $, store, commit, element, button, openDial
       summary.append(element('p', 'No expenses recorded this month.', 'muted'));
       return;
     }
-    summary.append(element('h2', 'By category'));
+    const section = element('section', undefined, 'spending-breakdown');
+    section.append(element('h2', 'Spending by category'));
+    const pie = element('div', undefined, 'spending-pie');
+    pie.setAttribute('aria-hidden', 'true');
+    const legend = element('div', undefined, 'spending-pie-legend');
+    let offset = 0;
+    const slices = [];
     current.categories.forEach(([category, cents]) => {
+      const next = offset + cents;
+      const color = spendingColors[category];
+      slices.push(`${color} ${offset / current.total * 100}% ${next / current.total * 100}%`);
+      offset = next;
       const row = button('', () => {
         openDialog(category);
         current.entries.forEach(receipt => {
@@ -85,16 +92,14 @@ export function createSpendingView({ $, store, commit, element, button, openDial
           if (subtotal) modalBody.append(line(receipt.merchant, formatDate(receipt.date), amount(subtotal)));
         });
       }, 'spending-row-button');
-      row.append(line(category, '', amount(cents)));
-      row.dataset.category = category;
-      summary.append(row);
+      row.classList.add('spending-slice');
+      row.style.setProperty('--slice-color', color);
+      row.append(line(category, percent.format(cents / current.total), amount(cents)));
+      legend.append(row);
     });
-    summary.append(element('h2', 'Recent entries'));
-    current.entries.forEach(receipt => {
-      const row = button('', () => receiptDetails(receipt), 'spending-row-button');
-      row.append(line(receipt.merchant, formatDate(receipt.date), amount(receipt.totalCents)));
-      summary.append(row);
-    });
+    pie.style.backgroundImage = `conic-gradient(${slices.join(', ')})`;
+    section.append(pie, legend);
+    summary.append(section);
   }
 
   function reviewReceipt(receipt, title, original = receipt) {
@@ -215,7 +220,9 @@ export function createSpendingView({ $, store, commit, element, button, openDial
     const image = element('img', undefined, 'stock-art');
     image.src = `./assets/activity-${inventoryArt[group]}.webp`;
     image.alt = ''; image.decoding = 'async'; image.loading = 'lazy';
-    tile.append(image, element('strong', name), element('span', detail, product ? 'stock-quantity' : 'stock-count'));
+    const body = element('div', undefined, 'stock-tile-body');
+    body.append(image, element('strong', name), element('span', detail, product ? 'stock-quantity' : 'stock-count'));
+    tile.append(body);
     return tile;
   }
 
@@ -268,7 +275,7 @@ export function createSpendingView({ $, store, commit, element, button, openDial
       const tile = stockTile(groupFor(product), product.name, product.quantity ? stockLabel(product) : 'Out of stock', null, true);
       if (product.cycles.length) {
         const days = product.cycles.at(-1).days;
-        tile.append(element('small', `Last cycle: ${days} ${days === 1 ? 'day' : 'days'}`, 'stock-cycle'));
+        tile.firstElementChild.append(element('small', `Last cycle: ${days} ${days === 1 ? 'day' : 'days'}`, 'stock-cycle'));
       }
       if (product.quantity > 0) {
         const finish = button('', () => {

@@ -1,4 +1,4 @@
-import { addBirthdays, addDays, addRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, CATEGORIES, installWeeklyRoutine, MAX_REPEAT_DAYS, dayKey, parseDay, validDay, scheduleOn, rowsForDate, saveActivity, toggleCompletion, toggleArchive,
+import { addBirthdays, addDays, addRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, CATEGORIES, installWeeklyRoutine, installAcademyRoutine, MAX_REPEAT_DAYS, dayKey, parseDay, validDay, scheduleOn, rowsForDate, saveActivity, toggleCompletion, toggleArchive,
   applyTimedRoutinePlan, initializeChecklists, saveChecklist, saveChecklistItem, installMealRoutine, installMealPrep, enableMealCompletion, tracksCompletion, makeCompletion, startActivityTimer, timeAtEnd, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodBounds, periodStats, uid } from './domain.js';
 import { MAX_BACKUP_BYTES, decodeBackup, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan } from './schema.js';
 import { INDEXED_STATE_KEY, STORAGE_KEY } from './storage.js';
@@ -31,7 +31,7 @@ let countIn = null;
 let activeCard = null, ambientHandoffTimeout = null;
 const openLists = new Set();
 let listsOpened = false;
-let agendaRender = 0, calendarRender = 0;
+let agendaRender = 0;
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -428,8 +428,7 @@ function renderActiveActivityCard(row, timer) {
   return card;
 }
 
-async function renderCalendar() {
-  const renderId = ++calendarRender;
+function renderCalendar() {
   const state = store.state, today = dayKey(), month = calendarDate.slice(0, 7);
   const year = Number(month.slice(0, 4));
   const dates = new Map();
@@ -474,14 +473,6 @@ async function renderCalendar() {
   agenda.replaceChildren();
   const names = dates.get(calendarDate) ?? [];
   const dayEvents = events.get(calendarDate) ?? [];
-  let completions;
-  try { completions = await completionsFor(state, calendarDate); }
-  catch (failure) {
-    if (renderId === calendarRender) agenda.append(element('p', failure.message, 'hint'));
-    return;
-  }
-  if (renderId !== calendarRender) return;
-  const rows = rowsForDate({ ...state, completions }, calendarDate);
   for (const name of names) {
     const entry = element('div', undefined, 'calendar-entry calendar-birthday');
     entry.append(element('span', name), element('span', 'Birthday', 'muted'));
@@ -492,15 +483,7 @@ async function renderCalendar() {
     entry.append(element('span', event.title), element('span', 'Reservation · Time not set', 'muted'));
     agenda.append(entry);
   }
-  for (const row of rows) {
-    const entry = element('div', undefined, 'calendar-entry');
-    entry.dataset.category = row.activity.category;
-    const details = [row.schedule?.startTime, row.schedule?.protected ? 'Reserved time' : row.activity.category,
-      row.schedule ? `${row.schedule.minutes} min` : '', row.done && tracksCompletion(row) ? 'Done' : ''].filter(Boolean);
-    entry.append(element('span', row.activity.title), element('span', details.join(' · '), 'muted'));
-    agenda.append(entry);
-  }
-  if (!names.length && !dayEvents.length && !rows.length) agenda.append(element('p', 'Nothing scheduled.', 'muted list-empty'));
+  if (!names.length && !dayEvents.length) agenda.append(element('p', 'No events scheduled.', 'muted list-empty'));
 }
 
 function moveCalendarMonth(direction) {
@@ -1182,6 +1165,7 @@ function settings() {
       if (store.state.mealRoutineInstalled) data.mealRoutineInstalled = true;
       if (data.mealRoutineInstalled) enableMealCompletion(data);
       if (data.mealRoutineInstalled) installMealPrep(data);
+      installAcademyRoutine(data);
       // Importing a file must not silently grant location sharing or audio/screen permissions.
       data.settings.weather = null; data.settings.weatherDisabled = true; data.settings.keepAwake = false; data.settings.sound = false;
       if (store.generation && !history) throw new Error('Activity history is unavailable on this device.');
@@ -1381,10 +1365,10 @@ document.addEventListener('visibilitychange', () => {
   else { lastInteraction = Date.now(); tick(); render(); applyWakeLock(); refreshWeather(); checkForUpdate(); syncReceipts(); }
 });
 
-if (!store.fault && (!store.state.weeklyRoutineInstalled || !store.state.dailyBasicsInstalled || !store.state.mealRoutineInstalled || !store.state.mealCompletionInstalled || !store.state.mealPrepInstalled)) {
+if (!store.fault && (!store.state.weeklyRoutineInstalled || !store.state.dailyBasicsInstalled || !store.state.mealRoutineInstalled || !store.state.mealCompletionInstalled || !store.state.mealPrepInstalled || !store.state.academyRoutineInstalled)) {
   let added = 0;
   if (commit(next => {
-    added = installWeeklyRoutine(next) + installMealRoutine(next) + installMealPrep(next);
+    added = installWeeklyRoutine(next) + installMealRoutine(next) + installMealPrep(next) + installAcademyRoutine(next);
     enableMealCompletion(next);
   }, '') && added) {
     notice('Your routine is ready.');

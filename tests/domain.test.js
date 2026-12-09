@@ -2,10 +2,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addBirthdays, addRoutinePlan, applyTimedRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, dayKey, addDays, installMealRoutine, installWeeklyRoutine, startActivityTimer, timeAtEnd, validDay, saveActivity, isDue, rowsForDate, toggleCompletion,
-  toggleArchive, createTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats, enableMealCompletion, installMealPrep, tracksCompletion } from '../docs/src/domain.js';
+  toggleArchive, createTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats, enableMealCompletion, installMealPrep, installAcademyRoutine, tracksCompletion } from '../docs/src/domain.js';
 import { decodeBackup, emptyState, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan, validateState } from '../docs/src/schema.js';
 
 const stamp = (date, time = '12:00:00') => new Date(`${date}T${time}`).getTime();
+test('academies get two weekly hours each while respecting existing timed activities', () => {
+  const today = '2026-12-09';
+  const state = emptyState();
+  installMealRoutine(state, today);
+  installMealPrep(state, today);
+  saveActivity(state, { title: 'Project block', category: 'Projects', details: '', frequency: 'weekly',
+    startDate: today, startTime: '16:00', minutes: 60 }, undefined, today);
+  assert.equal(installAcademyRoutine(state, today), 4);
+  const restored = decodeBackup(encodeBackup(state));
+  assert.equal(installAcademyRoutine(restored, today), 0);
+  const learning = restored.activities.filter(activity => activity.category === 'Learning');
+  for (const title of ['Claude Academy', 'OpenAI Academy']) {
+    const sessions = learning.filter(activity => activity.title === title);
+    assert.equal(sessions.length, 2);
+    assert.ok(sessions.every(activity => activity.schedules[0].frequency === 'weekly'));
+    assert.equal(sessions.reduce((sum, activity) => sum + activity.schedules[0].minutes, 0), 120);
+  }
+  assert.equal(learning[0].schedules[0].startTime, '17:30');
+});
 test('meal prep starts before the saved meals and only adds new occurrences from installation', () => {
   const yesterday = '2026-12-07', today = '2026-12-08';
   const state = emptyState();

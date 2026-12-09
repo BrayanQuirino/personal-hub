@@ -346,12 +346,13 @@
 .spending-line p{font-size:12px}
 .spending-value{flex-shrink:0;font-family:var(--numbers);font-variant-numeric:tabular-nums}
 .spending-row-button{padding:0;width:100%;min-width:0;min-height:44px}
-.spending-row-button[data-category] .spending-line>div::before{content:"";display:inline-block;width:8px;height:8px;margin-inline-end:7px;border-radius:50%;background:var(--category-color,var(--accent))}
-.spending-row-button[data-category="Household"]{--category-color:#ffbc79}
-.spending-row-button[data-category="Eating out"]{--category-color:#76ddbd}
-.spending-row-button[data-category="Transport"]{--category-color:#84baff}
-.spending-row-button[data-category="Health"]{--category-color:#ff93ad}
-.spending-row-button[data-category="Other"]{--category-color:var(--muted)}
+.spending-breakdown{display:grid;column-gap:16px;align-items:center;grid-template-columns:minmax(76px,112px) minmax(0,1fr)}
+.spending-breakdown h2{grid-column:1 / -1}
+.spending-pie{width:100%;aspect-ratio:1;border-radius:50%;background:var(--surface-2)}
+.spending-slice .spending-line>div{display:grid;grid-template-columns:8px minmax(0,1fr);column-gap:6px;align-items:center}
+.spending-slice .spending-line>div::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--slice-color)}
+.spending-slice .muted{grid-column:2}
+.spending-slice .spending-value{font-size:12px}
 .spending-actions{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;padding-top:8px;flex-shrink:0}
 .spending-actions button{padding-inline:10px}
 .activity-card.meal-card{
@@ -374,7 +375,9 @@
 .meal-control svg,.stock-finish svg{width:18px;height:18px}
 .meal-control[aria-label^="Start"] svg{fill:currentColor;stroke:none}
 .stock-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:3px}
-.stock-tile{display:grid;grid-template-rows:minmax(0,1fr) auto auto;gap:3px;aspect-ratio:1;min-width:0;padding:9px;border-radius:16px;text-align:left;background:#24496b;color:#fff}
+.stock-tile{position:relative;display:block;align-self:start;width:100%;min-width:0;padding:0;overflow:hidden;border-radius:16px;text-align:left;background:#24496b;color:#fff}
+.stock-tile::before{content:"";display:block;padding-top:100%}
+.stock-tile-body{position:absolute;inset:0;display:grid;grid-template-rows:minmax(0,1fr) auto auto;gap:3px;padding:9px}
 .stock-tile[data-group="Pantry"]{background:#694322}
 .stock-tile[data-group="Produce"]{background:#18543c}
 .stock-tile[data-group="Household"]{background:#503674}
@@ -383,7 +386,6 @@
 .stock-count{font-size:12px}
 .stock-quantity{font:700 clamp(17px,5vw,25px)/1.14 var(--numbers);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .stock-pagination{display:flex;justify-content:space-between;align-items:center}
-.stock-tile.has-stock-action{position:relative}
 .stock-tile.has-stock-action .stock-art{width:calc(100% - 40px)}
 .stock-finish{position:absolute;top:5px;right:5px}
 .stock-cycle{font-size:11px;line-height:1.2}
