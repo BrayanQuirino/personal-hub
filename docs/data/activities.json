@@ -38,6 +38,14 @@
       "minutes": 1,
       "frequency": "daily",
       "startTime": "08:00"
+    },
+    {
+      "id": "chat-20261209-po-study",
+      "title": "PO Study",
+      "category": "Learning",
+      "date": "2026-12-11",
+      "minutes": 120,
+      "frequency": "weekly"
     }
   ]
 }
