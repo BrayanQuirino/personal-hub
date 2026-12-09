@@ -307,8 +307,11 @@ export function toggleCompletion(state, activityId, date, now = Date.now()) {
   if (index >= 0) { state.completions.splice(index, 1); return; }
   const activity = state.activities.find(item => item.id === activityId);
   if (!activity) throw new Error('Activity no longer exists.');
-  state.completions.push({ id: uid(), activityId, date, completedAt: now,
-    title: activity.title, category: activity.category });
+  state.completions.push(makeCompletion(activity, date, now));
+}
+
+export function makeCompletion(activity, date, now = Date.now()) {
+  return { id: uid(), activityId: activity.id, date, completedAt: now, title: activity.title, category: activity.category };
 }
 
 export function createTimer(activity, occurrenceDate, minutes, now = Date.now()) {
@@ -382,11 +385,17 @@ export function finishTimer(state, now = Date.now()) {
   state.timer = null;
 }
 
-export function periodStats(state, period, selectedDate, today = dayKey()) {
+export function periodBounds(period, selectedDate, today = dayKey()) {
   const [year, month] = selectedDate.split('-').map(Number);
   const start = period === 'year' ? `${year}-01-01` : `${year}-${String(month).padStart(2, '0')}-01`;
   const last = dayKey(new Date(year, period === 'year' ? 12 : month, 0, 12));
   const end = last < today ? last : today;
+  return { start, end };
+}
+
+export function periodStats(state, period, selectedDate, today = dayKey()) {
+  const [year, month] = selectedDate.split('-').map(Number);
+  const { start, end } = periodBounds(period, selectedDate, today);
   const buckets = Array.from({ length: period === 'year' ? 12 : new Date(year, month, 0).getDate() }, (_, index) =>
     ({ label: period === 'year' ? new Date(year, index, 1).toLocaleString('en', { month: 'short' }) : String(index + 1),
       due: 0, done: 0, minutes: 0 }));

@@ -52,11 +52,6 @@ export function downloadText(text, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
-export async function copyText(textarea) {
-  try { await navigator.clipboard.writeText(textarea.value); return true; }
-  catch { textarea.focus(); textarea.select(); return false; }
-}
-
 export function getApproximateLocation() {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) { reject(new Error('Location is unavailable on this device.')); return; }

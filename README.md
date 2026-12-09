@@ -13,6 +13,7 @@ HTML semántico, CSS responsive y JavaScript con módulos ES nativos. Sin framew
 | `docs/src/domain.js` | Calendario local, recurrencias, historial, temporizadores y estadísticas |
 | `docs/src/schema.js` | Validación completa y formato versionado de respaldos |
 | `docs/src/storage.js` | Persistencia; errores de escritura y ventanas con datos desactualizados |
+| `docs/src/completion-storage.js` | Historial de finalizaciones en IndexedDB y migración del registro anterior |
 | `docs/src/platform.js` | Audio, Wake Lock, descargas y enlaces a Atajos |
 | `docs/src/weather.js` | Clima opcional, caché y límite de consultas |
 | `docs/src/app.js` | Interfaz y coordinación de efectos del navegador |
@@ -23,7 +24,7 @@ Se eligió JavaScript modular en lugar de añadir TypeScript y un compilador: ma
 ## Incluido
 
 - Actividades únicas, diarias, semanales o cada 2–365 días, con minutos por sesión y fecha final opcional para repeticiones. Las recurrencias siguen el calendario desde la fecha de inicio.
-- Filtro por categoría en **All activities**, edición, archivo y restauración.
+- Filtro por categoría en **Settings → All activities**, edición, archivo y restauración.
 - Tarjetas desplazables, detalle, completar/desmarcar y listado de todas las actividades, incluidas las futuras.
 - Notas con edición y eliminación.
 - Temporizador persistente con pausa, reanudación y guardado del tiempo. Recupera el tiempo transcurrido al volver; se limita al objetivo para no sumar días de ausencia.
@@ -32,7 +33,6 @@ Se eligió JavaScript modular en lugar de añadir TypeScript y un compilador: ma
 - PWA y caché del shell para uso offline después de la primera instalación correcta.
 - Pantalla ambiental con hora, clima opcional y cuenta regresiva activa.
 - Atajos configurables para iniciar temporizadores o crear recordatorios nativos.
-- Borrador revisable para copiar en ChatGPT; las notas no se incluyen por defecto.
 
 Archivar conserva el historial. Si una tarea única debía ocurrir mientras estaba archivada, restaurarla la programa para hoy; una tarea ya vencida antes de archivar conserva su fecha original.
 
@@ -70,7 +70,7 @@ La preparación para Pages está en `docs/`, con rutas relativas y `.nojekyll`. 
 
 Sin cuentas propias, telemetría, cookies de seguimiento ni envíos automáticos de tareas/notas. Los campos se muestran mediante `textContent`. La política CSP restringe scripts al mismo origen y conexiones al mismo origen y Open-Meteo.
 
-`localStorage` guarda un snapshot validado bajo `personal-hub:state:v1`. El almacenamiento **no está cifrado por la aplicación** ni sincronizado entre dispositivos o distintas instalaciones del navegador. iOS puede eliminarlo: exporta a Archivos regularmente. Los respaldos contienen tus datos en texto claro y no deben subirse al repositorio.
+`localStorage` conserva el estado general. IndexedDB guarda una entrada por finalización y permite que Today e Insights lean solo las fechas necesarias. Cuando IndexedDB está disponible, el historial anterior se migra al abrir Hub y se conserva la copia de origen. **Export JSON backup** reúne los datos en el formato v1. **Export completed activities** genera un JSON que contiene solo las finalizaciones. iOS puede borrar los datos web y cada instalación tiene su propio historial. Guarda los respaldos en Archivos.
 
 El modo ambiental muestra el clima de Ciudad de México por defecto. También puedes importar una lectura de Apple Weather mediante Atajos. Hub la guarda en el dispositivo y muestra la fecha de la última lectura. [Configurar el Atajo](guides/IPHONE.md#apple-weather-mediante-atajos).
 
@@ -84,7 +84,6 @@ Restaurar un respaldo requiere confirmación, pausa cualquier temporizador impor
 - El sonido requiere un toque y que la app esté visible. Para alarmas con el teléfono bloqueado usa Reloj/Recordatorios nativos. Los Atajos no sincronizan resultados con Hub.
 - Wake Lock puede fallar en apps de pantalla de inicio con iOS 16; hay una alternativa manual en la guía del iPhone. El modo ambiental no es la pantalla de bloqueo de iOS.
 - No se implementa Web Push ni un programador de tareas en un servidor: Pages es estático. Siri se integra mediante Atajos configurados por el usuario.
-- No hay agente de IA autónomo ni acceso a tu historial de ChatGPT. La conexión inicial consiste en revisar, copiar y pegar un borrador.
 - Se detectan ventanas desactualizadas antes de escribir y se conservan formularios abiertos; no hay transacciones atómicas entre pestañas con `localStorage`. Usa una sola ventana para editar datos críticos.
 - Límites iniciales: 1.000 actividades, 1.000 notas, 20.000 registros de cada tipo de historial y snapshot/archivo de hasta 2,5 MB. Al alcanzar un límite se rechaza la operación sin reemplazar el último snapshot guardado.
 

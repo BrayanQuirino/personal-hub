@@ -95,7 +95,8 @@ test('tapping a different activity records elapsed time before starting its coun
 
 test('the weekly routine is installed once and preserves existing activities', () => {
   const { state, activity } = fixture();
-  assert.equal(installWeeklyRoutine(state, '2026-12-07'), 8);
+  assert.equal(installWeeklyRoutine(state, '2026-12-07'), 7);
+  assert.equal(state.activities.filter(item => item.title === 'Read').length, 1);
   const restored = decodeBackup(encodeBackup(state));
   assert.equal(installWeeklyRoutine(restored, '2026-12-08'), 0);
   assert.equal(restored.activities[0].id, activity.id);

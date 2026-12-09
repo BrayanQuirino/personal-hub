@@ -23,7 +23,6 @@ const paths = {
   edit: 'm4 16 10-10 4 4-10 10H4v-4Zm10-10 2-2 4 4-2 2',
   today: 'M4 6h16v14H4V6Zm4-3v6m8-6v6M4 11h16m-11 4 2 2 4-4',
   calendar: 'M4 5h16v15H4V5Zm4-2v4m8-4v4M4 10h16m-12 4h.01m4 0h.01m4 0h.01m-8 3h.01m4 0h.01',
-  message: 'M21 11a8 8 0 0 1-8 8H7l-4 2 1-5a8 8 0 0 1 7-13h2a8 8 0 0 1 8 8Z',
   circle: 'M19 12a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z',
   play: 'm8 5 12 7-12 7V5Z',
   chevron: 'm9 5 7 7-7 7'

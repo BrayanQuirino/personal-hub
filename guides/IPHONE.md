@@ -8,7 +8,7 @@ Abre la dirección HTTPS publicada en Safari → Compartir → Agregar a pantall
 
 Safari y las instalaciones en pantalla de inicio pueden tener almacenes separados. Usa una sola instalación principal; si cambias de una a otra, exporta y restaura. No hay sincronización en la nube.
 
-Un enlace de plan de Personal Hub permite revisar y añadir varias rutinas a la vez con **Add routines**. Si Safari abre el enlace en una instalación distinta de la que usas, copia el enlace y pégalo en **All activities → Import routine plan** desde tu icono habitual. Los nombres del plan viajan en el fragmento del enlace y el sitio los procesa en el dispositivo.
+Un enlace de plan de Personal Hub permite revisar y añadir varias rutinas a la vez con **Add routines**. Si Safari abre el enlace en una instalación distinta de la que usas, copia el enlace y pégalo en **Settings → All activities → Import routine plan** desde tu icono habitual. Los nombres del plan viajan en el fragmento del enlace y el sitio los procesa en el dispositivo.
 
 En vertical, Today usa la altura visible de Safari (`100dvh` cuando está disponible). Las barras del navegador reducen esa altura frente a la instalación desde la pantalla de inicio. Las actividades aparecen en cuadros ordenados por hora, con iconos por actividad o categoría. El menú inferior queda visible al desplazar el área central.
 
@@ -16,9 +16,9 @@ Para iniciar una actividad, toca su cuadro o el círculo **Play** de la esquina 
 
 En **Lists** puedes crear listas, añadir y editar elementos y marcarlos como hechos. Las listas y su avance se guardan en el dispositivo y se incluyen en el respaldo JSON. Si había notas en una versión anterior, están en **Lists → Saved notes**.
 
-**Breakfast**, **Lunch** y **Dinner** son espacios reservados en Today y Calendar. Se pueden editar desde **All activities** y quedan fuera del cálculo de avance. **Cook** es una actividad con temporizador de 35 minutos. La cena queda indicada como opcional.
+**Breakfast**, **Lunch** y **Dinner** son espacios reservados en Today y Calendar. Se pueden editar desde **Settings → All activities** y quedan fuera del cálculo de avance. **Cook** es una actividad con temporizador de 35 minutos. La cena queda indicada como opcional.
 
-Usa las flechas junto a la fecha para revisar la agenda de otros días. Toca **Today** en el menú inferior para volver al día actual. Al tocar una actividad pendiente de hoy, Hub muestra 3, 2, 1 y abre el modo ambiental al iniciar la cuenta regresiva. Si hay otra sesión corriendo, Hub guarda su tiempo medido antes de iniciar la nueva. Puedes editar los minutos y la hora de inicio desde **All activities → Edit**.
+Usa las flechas junto a la fecha para revisar la agenda de otros días. Toca **Today** en el menú inferior para volver al día actual. Al tocar una actividad pendiente de hoy, Hub muestra 3, 2, 1 y abre el modo ambiental al iniciar la cuenta regresiva. Si hay otra sesión corriendo, Hub guarda su tiempo medido antes de iniciar la nueva. Puedes editar los minutos y la hora de inicio desde **Settings → All activities → Edit**.
 
 ## Temporizadores y sonido
 
@@ -33,7 +33,7 @@ En Settings activa el sonido y pulsa Enable sound. Es un aviso con la app visibl
 3. Usa **Iniciar temporizador**, duración igual a la entrada, unidad **minutos**.
 4. Ejecútalo una vez desde Atajos, proporcionando un número, y confirma permisos.
 5. En Hub → Settings → Timer shortcut name, guarda **Hub Timer**.
-6. En **All activities**, abre **Details** y toca **Start native timer**. El Atajo recibe los minutos configurados en la actividad.
+6. En **Settings → All activities**, abre **Details** y toca **Start native timer**. El Atajo recibe los minutos configurados en la actividad.
 
 Hub envía el número de minutos como texto mediante el esquema `shortcuts://run-shortcut?name=…&input=text&text=…`. Los nombres de acciones pueden variar con idioma/versión. La alarma nativa no pausa ni completa el timer web y no devuelve el tiempo a Hub.
 
@@ -96,7 +96,3 @@ Mientras exista una lectura de Apple, Hub le da prioridad y deja de consultar Op
 El modo ambiental muestra por defecto el clima de Ciudad de México. La consulta usa coordenadas fijas y no solicita acceso a tu ubicación. Open-Meteo recibe esas coordenadas y la IP. En **Settings** puedes apagar el clima o elegir otra ubicación. Una lectura de Apple importada en los últimos 30 minutos tiene prioridad.
 
 La app consulta solo mientras está visible, conserva la última observación y muestra su fecha. Al apagar el clima se cancela la consulta pendiente y se elimina su caché. No hay garantía de datos nuevos sin conexión.
-
-## ChatGPT
-
-Assistant prepara un borrador local. Las notas se excluyen inicialmente. Revisa y edita, pulsa Copy text y después Open ChatGPT para pegarlo tú. La app no recibe la respuesta ni modifica tareas automáticamente.

@@ -1,8 +1,9 @@
 import { addBirthdays, addDays, addRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, CATEGORIES, installWeeklyRoutine, MAX_REPEAT_DAYS, dayKey, parseDay, validDay, scheduleOn, rowsForDate, saveActivity, toggleCompletion, toggleArchive,
-  applyTimedRoutinePlan, initializeChecklists, saveChecklist, saveChecklistItem, installMealRoutine, startActivityTimer, timeAtEnd, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats, uid } from './domain.js';
+  applyTimedRoutinePlan, initializeChecklists, saveChecklist, saveChecklistItem, installMealRoutine, makeCompletion, startActivityTimer, timeAtEnd, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodBounds, periodStats, uid } from './domain.js';
 import { MAX_BACKUP_BYTES, decodeBackup, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan } from './schema.js';
-import { createStore, STORAGE_KEY } from './storage.js';
-import { enableAudio, audioReady, playChime, setKeepAwake, shortcutURL, downloadText, copyText, getApproximateLocation } from './platform.js';
+import { INDEXED_STATE_KEY, STORAGE_KEY } from './storage.js';
+import { COMPLETIONS_CHANGED_KEY, openCompletionStorage } from './completion-storage.js';
+import { enableAudio, audioReady, playChime, setKeepAwake, shortcutURL, downloadText, getApproximateLocation } from './platform.js';
 import { clearAppleWeather, createWeatherClient, DEFAULT_WEATHER_LOCATION, readAppleWeather, saveAppleWeather, weatherDescription } from './weather.js';
 import { activityArt, icon } from './activity-icons.js';
 
@@ -13,7 +14,7 @@ const browserStorage = {
   setItem: (key, value) => window.localStorage.setItem(key, value),
   removeItem: key => window.localStorage.removeItem(key)
 };
-const store = createStore(browserStorage);
+const { store, history } = await openCompletionStorage(browserStorage);
 const weatherClient = createWeatherClient(browserStorage);
 const modal = $('modal'), modalBody = $('modal-content');
 let view = 'today', filter = 'pending', lastDay = dayKey(), lastInteraction = Date.now();
@@ -27,6 +28,7 @@ let countIn = null;
 let activeCard = null, ambientHandoffTimeout = null;
 const openLists = new Set();
 let listsOpened = false;
+let agendaRender = 0, calendarRender = 0;
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -92,8 +94,49 @@ function clockTime(milliseconds) {
   return `${hours ? `${hours}:` : ''}${String(minutes).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-function render() {
-  const state = store.state;
+async function completionsFor(state, first, last = first, carryOver = false) {
+  if (!store.generation) return state.completions;
+  if (!history) throw new Error('Activity history is unavailable on this device.');
+  const additional = carryOver ? state.activities.flatMap(activity => {
+    const schedule = scheduleOn(activity, first);
+    return !activity.archivedOn && schedule?.frequency === 'once' && schedule.startDate < first ? [[activity.id, schedule.startDate]] : [];
+  }) : [];
+  return history.read(store.generation, first, last, additional);
+}
+
+async function setActivityCompleted(row, checked) {
+  if (!store.generation) {
+    commit(next => toggleCompletion(next, row.activity.id, row.date), checked ? 'Activity completed.' : 'Activity marked pending.');
+    return;
+  }
+  try {
+    if (!history) throw new Error('Activity history is unavailable on this device.');
+    const generation = store.generation;
+    await history.change(generation, makeCompletion(row.activity, row.date), checked);
+    if (store.generation !== generation) throw new Error('Your data was restored in another window. Try the change again.');
+    try { browserStorage.setItem(COMPLETIONS_CHANGED_KEY, uid()); } catch { /* Other tabs can reload from IndexedDB. */ }
+    await render();
+    notice(checked ? 'Activity completed.' : 'Activity marked pending.');
+  } catch (failure) {
+    await render();
+    notice(failure.message, true);
+  }
+}
+
+async function render() {
+  const state = store.state, renderId = ++agendaRender;
+  let completions = [];
+  if (view === 'today') {
+    try { completions = await completionsFor(state, activityDate, activityDate, activityDate === dayKey()); }
+    catch (failure) {
+      if (renderId === agendaRender) {
+        $('activity-list').replaceChildren(element('p', failure.message, 'muted list-empty'));
+        notice(failure.message, true);
+      }
+      return;
+    }
+    if (renderId !== agendaRender) return;
+  }
   const content = $('content'), scrollTop = content.scrollTop;
   $('storage-fault').hidden = !store.fault;
   $('storage-fault').textContent = store.fault ?? '';
@@ -110,7 +153,7 @@ function render() {
   $('date-label').textContent = date.toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' });
   $('day-prev').disabled = activityDate === '2000-01-01';
   $('day-next').disabled = activityDate === '2100-12-31';
-  const rows = rowsForDate(state, activityDate, isToday);
+  const rows = rowsForDate({ ...state, completions }, activityDate, isToday);
   const tracked = rows.filter(row => !row.schedule?.protected);
   const completed = tracked.filter(row => row.done).length;
   if (!rows.length) filter = 'pending';
@@ -163,9 +206,10 @@ function render() {
     }
     card.append(detail);
     if (isToday) {
-      const toggle = button('', () => {
+      const toggle = button('', async () => {
         if (activityDate !== dayKey()) { render(); return; }
-        commit(next => toggleCompletion(next, row.activity.id, row.date), row.done ? 'Activity marked pending.' : 'Activity completed.');
+        toggle.disabled = true;
+        await setActivityCompleted(row, !row.done);
         $(filter === 'pending' ? 'filter-pending' : 'filter-done').focus({ preventScroll: true });
       }, 'activity-complete');
       toggle.append(icon(row.done ? 'check' : 'circle'));
@@ -209,7 +253,7 @@ function renderProtectedActivity(row) {
   return card;
 }
 
-function navigate(next) {
+async function navigate(next) {
   cancelCountIn();
   view = next;
   if (next === 'today') { activityDate = dayKey(); filter = 'pending'; }
@@ -218,20 +262,20 @@ function navigate(next) {
     if (node.dataset.view === next) node.setAttribute('aria-current', 'page'); else node.removeAttribute('aria-current');
   });
   if (next === 'lists' && store.state.lists === undefined && !store.fault) commit(initializeChecklists, '');
-  else render();
+  else await render();
   const content = $('content');
   content.scrollTop = 0;
   content.focus();
 }
 
-function moveActivityDay(offset) {
+async function moveActivityDay(offset) {
   cancelCountIn();
   const next = addDays(activityDate, offset);
   if (!validDay(next)) return;
   activityDate = next;
   filter = 'pending';
   $('content').scrollTop = 0;
-  render();
+  await render();
   if ($(offset < 0 ? 'day-prev' : 'day-next').disabled) $(offset < 0 ? 'day-next' : 'day-prev').focus();
 }
 
@@ -255,7 +299,7 @@ function beginCountIn(row) {
   overlay.hidden = false;
   overlay.focus({ preventScroll: true });
   $('content').inert = true;
-  function showNumber(number) {
+  async function showNumber(number) {
     if (countIn !== request) return;
     if (number > 0) {
       overlay.replaceChildren(element('span', String(number)));
@@ -263,9 +307,19 @@ function beginCountIn(row) {
       return;
     }
     cancelCountIn(true);
-    if (view === 'today' && activityDate === dayKey() && !document.hidden &&
-        commit(next => startActivityTimer(next, row.activity.id, row.date), '') && enterAmbient(true)) return;
-    clearAmbientHandoff();
+    try {
+      const today = dayKey();
+      if (view === 'today' && activityDate === today && !document.hidden) {
+        const completions = await completionsFor(store.state, today, today, true);
+        if (view === 'today' && activityDate === dayKey() && !countIn && !document.hidden &&
+            commit(next => {
+              const context = { ...next, completions };
+              startActivityTimer(context, row.activity.id, row.date);
+              next.timer = context.timer;
+            }, '') && enterAmbient(true)) return;
+      }
+    } catch (failure) { notice(failure.message, true); }
+    if (!countIn) clearAmbientHandoff();
   }
   showNumber(3);
 }
@@ -308,7 +362,8 @@ function renderActiveActivityCard(row, timer) {
   return card;
 }
 
-function renderCalendar() {
+async function renderCalendar() {
+  const renderId = ++calendarRender;
   const state = store.state, today = dayKey(), month = calendarDate.slice(0, 7);
   const year = Number(month.slice(0, 4));
   const dates = new Map();
@@ -346,7 +401,14 @@ function renderCalendar() {
   const agenda = $('calendar-agenda');
   agenda.replaceChildren();
   const names = dates.get(calendarDate) ?? [];
-  const rows = rowsForDate(state, calendarDate);
+  let completions;
+  try { completions = await completionsFor(state, calendarDate); }
+  catch (failure) {
+    if (renderId === calendarRender) agenda.append(element('p', failure.message, 'hint'));
+    return;
+  }
+  if (renderId !== calendarRender) return;
+  const rows = rowsForDate({ ...state, completions }, calendarDate);
   for (const name of names) {
     const entry = element('div', undefined, 'calendar-entry calendar-birthday');
     entry.append(element('span', name), element('span', 'Birthday', 'muted'));
@@ -466,12 +528,16 @@ function manageActivities() {
       element('p', `${activity.archivedOn ? 'Archived · ' : ''}${dates}`, 'hint'));
     const controls = element('div', undefined, 'button-row');
     controls.append(button('Details', () => activityDetails(activity.id, dayKey()), 'text-button'),
-      button('Edit', () => activityEditor(activity.id), 'text-button'), button(activity.archivedOn ? 'Restore' : 'Archive', () => {
+      button('Edit', () => activityEditor(activity.id), 'text-button'), button(activity.archivedOn ? 'Restore' : 'Archive', async () => {
       if (store.state.timer?.activityId === activity.id) { notice('Save or discard this activity’s timer before archiving.', true); return; }
       if (!activity.archivedOn && !confirm('Archive this activity? Unfinished activities disappear from today and future dates. Your history is kept.')) return;
-      if (commit(next => {
-        toggleArchive(next, activity.id);
-      }, activity.archivedOn ? 'Activity restored.' : 'Activity archived.')) manageActivities();
+      try {
+        const completions = activity.archivedOn && schedule.frequency === 'once' ?
+          await completionsFor(store.state, schedule.startDate) : [];
+        if (commit(next => {
+          toggleArchive({ ...next, completions }, activity.id);
+        }, activity.archivedOn ? 'Activity restored.' : 'Activity archived.')) manageActivities();
+      } catch (failure) { notice(failure.message, true); }
     }, 'text-button'));
     item.append(controls); list.append(item);
   }
@@ -659,7 +725,7 @@ function tick() {
     Date.now() - lastInteraction >= store.state.settings.idleMinutes * 60000) enterAmbient();
 }
 
-function renderInsights() {
+async function renderInsights() {
   const parent = $('insights-content'); parent.replaceChildren();
   const controls = element('div', undefined, 'form-grid'); parent.append(controls);
   const periodInput = choice(controls, 'View', [['month', 'Monthly'], ['year', 'Yearly']], period);
@@ -676,15 +742,25 @@ function renderInsights() {
     if (!validDay(`${selected}-01`)) return;
     periodDate = selected; renderInsights();
   });
-  const stats = periodStats(store.state, period, `${periodDate}-01`);
+  const result = element('section');
+  result.append(element('p', 'Reading activity history…', 'hint'));
+  parent.append(result);
+  const state = store.state, selectedPeriod = period, selectedDate = `${periodDate}-01`, today = dayKey();
+  const { start, end } = periodBounds(selectedPeriod, selectedDate, today);
+  let completions;
+  try { completions = start <= end ? await completionsFor(state, start, end) : []; }
+  catch (failure) { result.replaceChildren(element('p', failure.message, 'hint')); return; }
+  if (!result.isConnected) return;
+  result.replaceChildren();
+  const stats = periodStats({ ...state, completions }, selectedPeriod, selectedDate, today);
   const metrics = element('div', undefined, 'metric-grid');
   for (const [value, label] of [[`${stats.done}/${stats.due}`, 'activities done'], [String(Math.round(stats.minutes)), 'minutes focused'], [stats.due ? `${Math.round(stats.done / stats.due * 100)}%` : '—', 'completion']]) {
     const item = element('div', undefined, 'metric'); item.append(element('strong', value), element('span', label)); metrics.append(item);
   }
-  parent.append(metrics);
-  chart(parent, 'Activities completed', stats.buckets, 'done', period);
-  chart(parent, 'Focus time', stats.buckets, 'minutes', period);
-  parent.append(element('p', 'Totals include planned occurrences through today. Overdue one-off activities belong to their original date. Focus time is split at local midnight and appears after you save a session.', 'hint'));
+  result.append(metrics);
+  chart(result, 'Activities completed', stats.buckets, 'done', selectedPeriod);
+  chart(result, 'Focus time', stats.buckets, 'minutes', selectedPeriod);
+  result.append(element('p', 'Totals include planned occurrences through today. Overdue one-off activities belong to their original date. Focus time is split at local midnight and appears after you save a session.', 'hint'));
 }
 
 function chart(parent, title, buckets, key, selectedPeriod) {
@@ -861,26 +937,11 @@ function noteEditor(id) {
   input.focus();
 }
 
-function showAssistant() {
-  openDialog('Ask ChatGPT');
-  modalBody.append(element('p', 'Review the text before sharing it. Nothing is sent automatically.', 'hint'));
-  const includeNotes = check(modalBody, 'Include my notes in the draft', false);
-  const preview = field(modalBody, 'Text to copy', 'textarea'); preview.classList.add('review-text');
-  function draft() {
-    const tasks = rowsForDate(store.state, dayKey(), true).filter(row => !row.done && !row.schedule?.protected)
-      .map(row => `- ${row.activity.title} (${row.schedule.minutes} minutes, ${row.activity.category})`).join('\n');
-    preview.value = `Help me plan a realistic day in English. Suggest priorities and a manageable sequence. Ask if important context is missing.\n\nPending activities:\n${tasks || '(none)'}${includeNotes.checked ? `\n\nNotes:\n${store.state.notes.map(note => `- ${note.text}`).join('\n') || '(none)'}` : ''}`;
-  }
-  includeNotes.addEventListener('change', draft); draft();
-  const feedback = element('p', '', 'hint'); feedback.setAttribute('role', 'status');
-  const actions = element('div', undefined, 'button-row');
-  actions.append(button('Copy text', async () => { feedback.textContent = await copyText(preview) ? 'Copied. Paste it into ChatGPT.' : 'Text selected. Use Copy from your device menu.'; }, 'primary'), link('Open ChatGPT ↗', 'https://chatgpt.com/', 'secondary external-link'));
-  modalBody.append(actions, feedback, element('p', 'ChatGPT opens separately. This app cannot read your chats or send autonomous AI reminders. You decide what to share.', 'hint'));
-}
-
 function settings() {
   openDialog('Settings');
-  modalBody.append(button('Birthdays', showBirthdays, 'secondary wide'));
+  const management = element('div', undefined, 'button-row');
+  management.append(button('All activities', manageActivities, 'secondary'), button('Birthdays', showBirthdays, 'secondary'));
+  modalBody.append(management);
   const config = store.state.settings, form = element('form');
   const ambientDelay = field(form, 'Ambient mode after idle minutes (0 = off)', 'number', config.idleMinutes);
   ambientDelay.min = 0; ambientDelay.max = 60; ambientDelay.step = 1; ambientDelay.required = true;
@@ -944,11 +1005,23 @@ function settings() {
     catch { notice('Could not clear the Apple Weather reading.', true); }
   }, 'text-button'));
   divider(modalBody); modalBody.append(element('h3', 'Your data', 'section-label'), element('p', 'Export regularly. Browser storage can be cleared by iOS, device settings or uninstalling the app. Backups include notes and any configured weather coordinates.', 'hint'));
-  modalBody.append(button('Export JSON backup', () => {
+  if (store.generation && history) modalBody.append(element('p', 'Activity history: IndexedDB', 'hint'));
+  modalBody.append(button('Export JSON backup', async () => {
     try {
       if (store.fault) { notice('Use Export recovery file to preserve the unreadable data first.', true); return; }
-      downloadText(encodeBackup(store.state), `personal-hub-backup-${dayKey()}.json`); notice('Backup prepared. Save it in Files.');
+      const state = store.state;
+      const completions = await completionsFor(state, '2000-01-01', '2100-12-31');
+      downloadText(encodeBackup({ ...state, completions }), `personal-hub-backup-${dayKey()}.json`); notice('Backup prepared. Save it in Files.');
     } catch (error) { notice(error.message, true); }
+  }, 'secondary wide'));
+  modalBody.append(button('Export completed activities', async () => {
+    try {
+      if (store.fault) throw new Error('Recover the saved data before exporting activity history.');
+      const completions = await completionsFor(store.state, '2000-01-01', '2100-12-31');
+      const json = JSON.stringify({ format: 'personal-hub-completions', version: 1, completions });
+      downloadText(json, `personal-hub-completions-${dayKey()}.json`);
+      notice('Activity history prepared. Save it in Files.');
+    } catch (failure) { notice(failure.message, true); }
   }, 'secondary wide'));
   if (store.fault) modalBody.append(button('Export recovery file', () => {
     try {
@@ -964,6 +1037,7 @@ function settings() {
     if (file.size > MAX_BACKUP_BYTES) { restoreFeedback.textContent = 'The backup must be no larger than 2.5 MB.'; return; }
     const revision = store.state.revision;
     try {
+      const historyStamp = browserStorage.getItem(COMPLETIONS_CHANGED_KEY);
       const data = decodeBackup(await file.text());
       if (revision !== store.state.revision) throw new Error('Data changed while reading the file. Select Restore again.');
       if (!confirm(`Replace all local data with ${data.activities.length} activities, ${data.notes.length} notes and ${data.sessions.length} time records? Export your current data first. Restored timers are paused. Weather will be turned off until you enable it again.`)) return;
@@ -973,7 +1047,15 @@ function settings() {
       if (store.state.mealRoutineInstalled) data.mealRoutineInstalled = true;
       // Importing a file must not silently grant location sharing or audio/screen permissions.
       data.settings.weather = null; data.settings.weatherDisabled = true; data.settings.keepAwake = false; data.settings.sound = false;
-      store.replace(data); weatherClient.clear(); weatherError = '';
+      if (store.generation && !history) throw new Error('Activity history is unavailable on this device.');
+      if (history) {
+        const generation = await history.stage(data.completions);
+        if (revision !== store.state.revision || browserStorage.getItem(COMPLETIONS_CHANGED_KEY) !== historyStamp) {
+          throw new Error('Data changed while restoring. Select Restore again.');
+        }
+        store.replace({ ...data, completions: [] }, generation);
+      } else store.replace(data);
+      weatherClient.clear(); weatherError = '';
       try { clearAppleWeather(browserStorage); } catch { /* Optional weather cache. */ }
       await setKeepAwake(false); wakeStatus = 'Not active';
       closeDialog(); render(); notice('Backup restored. Timer paused; device permissions are off.');
@@ -1115,21 +1197,17 @@ document.querySelectorAll('[data-view]').forEach(node => {
   node.prepend(icon(navigationIcons[node.dataset.view]));
   node.addEventListener('click', () => navigate(node.dataset.view));
 });
-$('assistant-open').prepend(icon('message'));
 $('activity-add').addEventListener('click', () => activityEditor(undefined, activityDate < dayKey() ? dayKey() : activityDate));
 $('day-prev').addEventListener('click', () => moveActivityDay(-1));
 $('day-next').addEventListener('click', () => moveActivityDay(1));
-$('activities-manage').addEventListener('click', manageActivities);
 $('calendar-today').addEventListener('click', () => { calendarDate = dayKey(); renderCalendar(); });
 $('calendar-prev').addEventListener('click', () => moveCalendarMonth(-1));
 $('calendar-next').addEventListener('click', () => moveCalendarMonth(1));
 $('calendar-birthdays').addEventListener('click', showBirthdays);
 $('birthday-banner').addEventListener('click', showBirthdays);
 $('list-add').addEventListener('click', () => checklistEditor());
-$('quick-lists').addEventListener('click', () => navigate('lists'));
 $('filter-pending').addEventListener('click', () => { filter = 'pending'; $('content').scrollTop = 0; render(); });
 $('filter-done').addEventListener('click', () => { filter = 'done'; $('content').scrollTop = 0; render(); });
-$('assistant-open').addEventListener('click', showAssistant);
 $('settings-open').addEventListener('click', () => settings());
 $('setup-open').addEventListener('click', showSetup);
 $('modal-close').addEventListener('click', closeDialog);
@@ -1158,7 +1236,8 @@ $('update-install').addEventListener('click', () => {
 });
 for (const name of ['pointerdown', 'keydown', 'scroll']) document.addEventListener(name, () => { lastInteraction = Date.now(); }, { passive: true, capture: true });
 window.addEventListener('storage', event => {
-  if (event.key !== STORAGE_KEY && event.key !== null) return;
+  if (event.key === COMPLETIONS_CHANGED_KEY) { render(); return; }
+  if (event.key !== (store.generation || history ? INDEXED_STATE_KEY : STORAGE_KEY) && event.key !== null) return;
   const oldWeather = JSON.stringify(store.state.settings.weather);
   store.reload();
   if (oldWeather !== JSON.stringify(store.state.settings.weather)) { weatherClient.clear(); weatherError = ''; refreshWeather(); }
@@ -1176,7 +1255,7 @@ document.addEventListener('visibilitychange', () => {
 if (!store.fault && (!store.state.weeklyRoutineInstalled || !store.state.dailyBasicsInstalled || !store.state.mealRoutineInstalled)) {
   let added = 0;
   if (commit(next => { added = installWeeklyRoutine(next) + installMealRoutine(next); }, '') && added) {
-    notice('Your routine is ready in All activities.');
+    notice('Your routine is ready.');
   }
 } else render();
 openPreparedRoutine();

@@ -35,12 +35,14 @@ py -m http.server 8080 --bind 127.0.0.1 --directory docs
 Abre http://localhost:8080/ y verifica manualmente:
 
 - [ ] Pantalla vacía sin datos inventados; menús y textos en inglés. Prueba anchos de 320, 375 y 667 px, orientación horizontal y tamaño de texto aumentado.
-- [ ] Crear tareas únicas/diarias/semanales, detalles largos y tareas futuras. Consultarlas en All activities.
+- [ ] Crear tareas únicas/diarias/semanales, detalles largos y tareas futuras. Consultarlas en Settings → All activities.
 - [ ] Editar nombre, fecha y frecuencia; completar/desmarcar; archivar/restaurar. Ver que los cambios de agenda no recalculen retroactivamente periodos anteriores.
 - [ ] Guardar, editar y borrar notas. Introducir `<img src=x onerror=alert(1)>`: debe verse como texto sin ejecutarse.
 - [ ] Iniciar un temporizador de un minuto, pausar, esperar, reanudar, recargar y guardar. La pausa no suma tiempo y guardar dos veces no duplica sesiones.
 - [ ] Dejar el temporizador más tiempo que su objetivo: solo se guarda como máximo el objetivo. Verificar cruce de medianoche con el reloj automático; no usar datos reales para experimentos de cambio de hora.
 - [ ] Insights muestra totales y datos equivalentes en las tablas. Un periodo sin datos no muestra resultados simulados.
+- [ ] Marca una actividad como completada y recarga. Comprueba que siga en Done y que Insights la cuente una sola vez. Cambia de mes y comprueba que solo aparezcan las finalizaciones del periodo elegido. Desmárcala y verifica que se actualicen Today e Insights.
+- [ ] Restaura un respaldo v1 con finalizaciones. Exporta el respaldo completo y luego Export completed activities. Comprueba que ambas copias incluyan las finalizaciones y que la segunda excluya sesiones, listas y notas.
 - [ ] Exportar y restaurar JSON. Comprobar notas y registros, temporizador pausado y permisos apagados. Cancelar la confirmación no cambia nada.
 - [ ] Importar JSON truncado, versión desconocida, valores anidados incorrectos y archivo mayor de 2,5 MB: se rechazan sin cambiar los datos actuales.
 - [ ] Abrir dos pestañas. Cambiar datos en una: la otra se actualiza y no descarta un formulario abierto. No depender de escrituras simultáneas: editar en una sola ventana.

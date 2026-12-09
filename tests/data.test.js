@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyState, validateState, encodeBackup, decodeBackup, MAX_BACKUP_BYTES } from '../docs/src/schema.js';
-import { createStore, STORAGE_KEY } from '../docs/src/storage.js';
+import { createStore, INDEXED_STATE_KEY, STORAGE_KEY } from '../docs/src/storage.js';
 import { initializeChecklists, saveActivity, createTimer, saveChecklist, saveChecklistItem } from '../docs/src/domain.js';
 
 const now = new Date('2026-12-07T12:00:00').getTime();
@@ -21,6 +21,18 @@ function memoryStorage(raw = null) {
 test('backup round-trip preserves activities, notes and a running timer as data', () => {
   const state = populated();
   assert.deepEqual(decodeBackup(encodeBackup(state)), state);
+});
+
+test('the indexed snapshot keeps its history pointer through unrelated edits', () => {
+  const storage = memoryStorage();
+  const indexed = createStore(storage, INDEXED_STATE_KEY);
+  indexed.replace(populated(), 'generation-1');
+  indexed.update(next => { next.settings.idleMinutes = 7; });
+  const restored = createStore(storage, INDEXED_STATE_KEY);
+  assert.equal(restored.generation, 'generation-1');
+  assert.equal(restored.state.settings.idleMinutes, 7);
+  assert.deepEqual(restored.state.completions, []);
+  assert.equal(Object.hasOwn(decodeBackup(encodeBackup(restored.state)), 'completionGeneration'), false);
 });
 
 test('checked lists survive a backup alongside notes from the previous version', () => {
