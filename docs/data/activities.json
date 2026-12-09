@@ -74,6 +74,15 @@
       "minutes": 90,
       "frequency": "weekly",
       "startTime": "15:00"
+    },
+    {
+      "id": "chat-20261209-banti-weekly-checkin",
+      "title": "Talk with Banti - Betting Quant",
+      "category": "Projects",
+      "date": "2026-12-10",
+      "minutes": 30,
+      "frequency": "weekly",
+      "startTime": "20:15"
     }
   ]
 }
