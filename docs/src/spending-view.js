@@ -1,12 +1,15 @@
-import { dayKey, periodBounds, productKey, receiptKey, saveReceipt, setStock, spendingSummary,
-  SPENDING_CATEGORIES, STOCK_UNITS, initializeChecklists, saveChecklist, saveChecklistItem } from './domain.js';
+import { dayKey, periodBounds, productKey, receiptKey, saveReceipt, setStock, spendingSummary, stockGroup,
+  SPENDING_CATEGORIES, STOCK_UNITS, STOCK_GROUPS, initializeChecklists, saveChecklist, saveChecklistItem } from './domain.js';
 import { decodeReceipt, MAX_RECEIPT_BYTES, validateReceipt } from './schema.js';
+import { icon } from './activity-icons.js';
 
 const money = new Intl.NumberFormat('en-MX', { style: 'currency', currency: 'MXN', currencyDisplay: 'narrowSymbol' });
 const amount = cents => money.format(cents / 100);
 const options = values => values.map(value => [value, value]);
 const stockLabel = product => `${product.quantity} ${product.unit}${product.quantity !== 1 && ['unit', 'pack', 'carton', 'bottle', 'bag'].includes(product.unit) ? 's' : ''}`;
 const daysLabel = days => `${days} ${days === 1 ? 'day' : 'days'}`;
+const groupFor = product => product.group ?? stockGroup(product.name);
+const inventoryArt = { Fridge: 'meal', Pantry: 'basket', Produce: 'cook', Household: 'basket' };
 const resembles = (a, b) => a.date === b.date && a.totalCents === b.totalCents &&
   a.merchant.trim().toLowerCase().replace(/\s+/g, ' ') === b.merchant.trim().toLowerCase().replace(/\s+/g, ' ');
 
@@ -14,6 +17,9 @@ export function createSpendingView({ $, store, commit, element, button, openDial
   modal, modalBody, field, choice, check, formError, formatDate, notice }) {
   let month = '';
   let undo = null;
+  let stockStatus = 'in';
+  let selectedGroup = '';
+  let stockPage = 0;
   const receipts = () => store.state.spending?.receipts ?? [];
   const products = () => store.state.spending?.products ?? [];
   const summary = $('spending-summary'), stock = $('spending-stock'), search = $('product-search');
@@ -198,6 +204,9 @@ export function createSpendingView({ $, store, commit, element, button, openDial
     const name = product ? null : field(form, 'Product name', 'text');
     if (name) { name.required = true; name.maxLength = 100; }
     const unit = product ? null : choice(form, 'Unit', options(STOCK_UNITS), 'unit');
+    const group = kind === 'count'
+      ? choice(form, 'Inventory category', [['', 'Automatic'], ...options(STOCK_GROUPS)], product ? groupFor(product) : selectedGroup)
+      : null;
     const quantity = field(form, kind === 'consume' ? 'Amount used' : 'Quantity on hand', 'number', kind === 'count' ? product?.quantity : '');
     quantity.required = true; quantity.min = kind === 'consume' ? '0.001' : '0';
     quantity.max = kind === 'consume' ? String(product.quantity) : '1000000'; quantity.step = '0.001';
@@ -205,7 +214,16 @@ export function createSpendingView({ $, store, commit, element, button, openDial
     const save = element('button', kind === 'consume' ? 'Save consumption' : 'Save count', 'primary wide');
     save.type = 'submit'; form.append(save);
     if (product && kind === 'count') {
-      if (product.quantity) form.append(button('Use some', () => productDialog(product, 'consume'), 'secondary wide'));
+      if (product.quantity) {
+        const finish = button('', () => {
+          if (!changeProduct(product, { ...product, quantity: 0 }, 'consume')) return;
+          undo = { previous: product, saved: products().find(item => item.id === product.id) };
+          closeDialog(); renderInventory(); search.focus();
+        }, 'stock-finish');
+        finish.setAttribute('aria-label', `Used up: ${product.name}`);
+        finish.append(element('span', 'Used up'), icon('check'));
+        form.append(finish, button('Use some', () => productDialog(product, 'consume'), 'secondary wide'));
+      }
       form.append(button('Add to shopping list', () => {
         if (commit(next => {
           initializeChecklists(next);
@@ -222,11 +240,22 @@ export function createSpendingView({ $, store, commit, element, button, openDial
       event.preventDefault();
       const value = Number(quantity.value);
       const fields = { name: product?.name ?? name.value.trim(), unit: product?.unit ?? unit.value,
+        group: group?.value || undefined,
         quantity: kind === 'consume' ? Math.round((product.quantity - value) * 1000) / 1000 : value };
       if (changeProduct(product, fields, kind)) closeDialog();
       else error.textContent = $('notice').textContent;
     });
     modalBody.append(form);
+  }
+
+  function stockTile(group, name, detail, onClick, product = false) {
+    const tile = button('', onClick, 'stock-tile');
+    tile.dataset.group = group;
+    const image = element('img', undefined, 'stock-art');
+    image.src = `./assets/activity-${inventoryArt[group]}.webp`;
+    image.alt = ''; image.decoding = 'async'; image.loading = 'lazy';
+    tile.append(image, element('strong', name), element('span', detail, product ? 'stock-quantity' : 'stock-count'));
+    return tile;
   }
 
   function renderInventory() {
@@ -245,31 +274,53 @@ export function createSpendingView({ $, store, commit, element, button, openDial
       renderInventory();
       if (restored) search.focus();
     }, 'text-button'));
-    const query = search.value.trim().toLowerCase();
-    const visible = products().filter(item => item.name.toLowerCase().includes(query))
-      .sort((a, b) => Number(b.quantity > 0) - Number(a.quantity > 0) || a.name.localeCompare(b.name));
-    if (!visible.length) {
-      list.append(element('p', query ? 'No matching products.' : 'Import a receipt or count a product to start.', 'muted'));
+    const query = search.value.trim().toLowerCase(), all = products();
+    const inCount = all.filter(item => item.quantity > 0).length;
+    $('stock-in').textContent = `In stock · ${inCount}`;
+    $('stock-out').textContent = `Out of stock · ${all.length - inCount}`;
+    $('stock-in').setAttribute('aria-pressed', String(stockStatus === 'in' && !query));
+    $('stock-out').setAttribute('aria-pressed', String(stockStatus === 'out' && !query));
+    $('stock-back').hidden = !selectedGroup && !query;
+    const groupsVisible = !query && !selectedGroup && stockStatus === 'in';
+    $('stock-heading').textContent = query ? 'Search results' : selectedGroup || (groupsVisible ? 'Categories' : 'Out of stock');
+    const grid = element('div', undefined, 'stock-grid');
+    if (groupsVisible) {
+      STOCK_GROUPS.forEach(group => {
+        const count = all.filter(item => item.quantity > 0 && groupFor(item) === group).length;
+        grid.append(stockTile(group, group, `${count} ${count === 1 ? 'product' : 'products'}`, () => {
+          selectedGroup = group; stockPage = 0; renderInventory(); $('stock-back').focus();
+        }));
+      });
+      list.append(grid);
       return;
     }
-    for (const product of visible) {
-      const row = element('article', undefined, 'spending-product');
-      const cycle = product.cycles.at(-1);
-      const detail = button('', () => productDialog(product), 'spending-row-button');
-      detail.append(line(product.name, `Updated ${formatDate(product.updated)}${cycle ? ` · Last cycle: ${daysLabel(cycle.days)}` : ''}`,
-        product.quantity ? stockLabel(product) : 'Out of stock'));
-      row.append(detail);
-      if (product.quantity) {
-        const finish = button('Used up', () => {
-          if (!changeProduct(product, { ...product, quantity: 0 }, 'consume')) return;
-          undo = { previous: product, saved: products().find(item => item.id === product.id) };
-          renderInventory();
-          list.querySelector('button')?.focus();
-        });
-        finish.setAttribute('aria-label', `Used up: ${product.name}`);
-        row.append(finish);
-      }
-      list.append(row);
+    const visible = all.filter(item => query ? item.name.toLowerCase().includes(query) :
+      (stockStatus === 'in' ? item.quantity > 0 : item.quantity === 0) && (!selectedGroup || groupFor(item) === selectedGroup))
+      .sort((a, b) => Number(b.quantity > 0) - Number(a.quantity > 0) || a.name.localeCompare(b.name));
+    if (!visible.length) {
+      list.append(element('p', query ? 'No matching products.' : 'No products here yet.', 'muted'));
+      return;
+    }
+    const pageSize = 4, pages = Math.ceil(visible.length / pageSize);
+    stockPage = Math.min(stockPage, pages - 1);
+    for (const product of visible.slice(stockPage * pageSize, (stockPage + 1) * pageSize)) {
+      grid.append(stockTile(groupFor(product), product.name, product.quantity ? stockLabel(product) : 'Out of stock',
+        () => productDialog(product), true));
+    }
+    list.append(grid);
+    if (pages > 1) {
+      const navigation = element('div', undefined, 'stock-pagination');
+      const turnPage = offset => {
+        stockPage += offset;
+        renderInventory();
+        list.querySelector('.stock-tile')?.focus();
+      };
+      const previous = button('Previous', () => turnPage(-1), 'text-button');
+      previous.disabled = stockPage === 0;
+      const next = button('Next', () => turnPage(1), 'text-button');
+      next.disabled = stockPage === pages - 1;
+      navigation.append(previous, element('span', `${stockPage + 1} / ${pages}`, 'muted'), next);
+      list.append(navigation);
     }
   }
 
@@ -288,6 +339,13 @@ export function createSpendingView({ $, store, commit, element, button, openDial
   $('stock-add').addEventListener('click', () => productDialog());
   $('expense-add').addEventListener('click', () => reviewReceipt({ merchant: '', date: dayKey(), totalCents: 0, category: 'Other', lines: [] }, 'Add expense'));
   $('receipt-import').addEventListener('click', importReceipt);
-  search.addEventListener('input', renderInventory);
+  function selectStock(status) {
+    stockStatus = status; selectedGroup = ''; stockPage = 0; search.value = '';
+    renderInventory();
+  }
+  $('stock-in').addEventListener('click', () => selectStock('in'));
+  $('stock-out').addEventListener('click', () => selectStock('out'));
+  $('stock-back').addEventListener('click', () => { selectStock('in'); search.focus(); });
+  search.addEventListener('input', () => { stockPage = 0; renderInventory(); });
   return render;
 }

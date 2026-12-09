@@ -30,8 +30,8 @@ const paths = {
 };
 
 const subjectIcons = [
-  [/\b(breakfast|lunch|dinner|desayun\w*|comer|cena\w*)\b/, 'meal'],
   [/\b(cook\w*|cocina\w*)\b/, 'cook'],
+  [/\b(breakfast|lunch|dinner|desayun\w*|comer|cena\w*)\b/, 'meal'],
   [/\b(groceries|shopping|compras)\b/, 'basket'],
   [/\b(plant\w*|regar|garden\w*)\b/, 'plant'],
   [/\b(read\w*|leer|lectura|book\w*|libro\w*)\b/, 'book'],

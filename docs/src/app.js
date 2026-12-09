@@ -87,7 +87,7 @@ function empty(parent, title, description, action) {
 }
 function formatDate(date) { return new Date(`${date}T12:00:00`).toLocaleDateString('en', { month: 'short', day: 'numeric' }); }
 function scheduleSummary(schedule) {
-  const repeat = { once: 'Once', daily: 'Every day', weekly: 'Every week', interval: `Every ${schedule.intervalDays} days` };
+  const repeat = { once: 'Once · stays until complete', daily: 'Every day', weekly: 'Every week', interval: `Every ${schedule.intervalDays} days` };
   return `${repeat[schedule.frequency]}${schedule.startTime ? ` · ${schedule.startTime}` : ''} · ${schedule.minutes} min per session`;
 }
 function clockTime(milliseconds) {
@@ -174,7 +174,24 @@ async function render() {
     else list.append(element('p', filter === 'done' ? 'No completed activities.' : 'No pending activities.', 'muted list-empty'));
   }
   $('activity-add').hidden = filter === 'pending' && !rows.length;
+  const mealPairs = new Map();
+  for (const [meal, titles] of [['Breakfast', ['Cook breakfast']], ['Lunch', ['Cook', 'Cook lunch']], ['Dinner', ['Cook dinner']]]) {
+    const eat = rows.find(row => row.activity.category === 'Home' && row.activity.title.toLowerCase() === meal.toLowerCase());
+    const cook = rows.find(row => row.activity.category === 'Home' && titles.some(title => title.toLowerCase() === row.activity.title.toLowerCase()));
+    if (eat && cook && eat.date === cook.date) {
+      const pair = { meal, eat, cook };
+      mealPairs.set(eat, pair);
+      mealPairs.set(cook, pair);
+    }
+  }
+  const shownMeals = new Set();
   for (const row of visible) {
+    const pair = mealPairs.get(row);
+    if (pair) {
+      if (!shownMeals.has(pair)) list.append(renderMealCard(pair, isToday, state.timer));
+      shownMeals.add(pair);
+      continue;
+    }
     if (row.schedule?.protected) {
       list.append(renderProtectedActivity(row, isToday));
       continue;
@@ -234,16 +251,54 @@ function renderActivityIllustration(row, card) {
   return illustration;
 }
 
-function completionButton(row) {
+function completionButton(row, className = 'activity-complete') {
   const toggle = button('', async () => {
     if (activityDate !== dayKey()) { render(); return; }
     toggle.disabled = true;
     await setActivityCompleted(row, !row.done);
     $(filter === 'pending' ? 'filter-pending' : 'filter-done').focus({ preventScroll: true });
-  }, 'activity-complete');
+  }, className);
   toggle.append(icon(row.done ? 'check' : 'circle'));
   toggle.setAttribute('aria-label', `${row.done ? 'Mark pending' : 'Mark complete'}: ${row.activity.title}`);
   return toggle;
+}
+
+function renderMealCard({ meal, cook, eat }, isToday, timer) {
+  const card = element('article', undefined, 'activity-card meal-card');
+  card.dataset.meal = meal.toLowerCase();
+  card.setAttribute('aria-label', meal);
+  for (const [row, cooking] of [[cook, true], [eat, false]]) {
+    const step = element('div', undefined, cooking ? 'meal-step meal-cook' : 'meal-step meal-eat');
+    const active = isToday && timer?.activityId === row.activity.id && timer.occurrenceDate === row.date;
+    const canPlay = isToday && cooking && !row.done && !row.schedule?.protected && row.schedule?.minutes && !active;
+    const detail = button('', () => activityDetails(row.activity.id, row.date, isToday ? row : null), 'meal-step-detail');
+    const art = element('img', undefined, 'meal-step-art');
+    art.src = cooking ? './assets/activity-cook.webp' : './assets/activity-meal.webp';
+    art.alt = ''; art.loading = 'lazy'; art.decoding = 'async';
+    const text = element('span', undefined, 'meal-step-copy');
+    const meta = [row.schedule?.startTime, cooking && row.schedule?.minutes && `${row.schedule.minutes} min`].filter(Boolean).join(' · ');
+    text.append(element('strong', cooking ? '1. Cook' : `2. ${meal}`),
+      element('span', row.done ? `${meta} · Done` : active ? 'Timer active' : meta));
+    detail.append(art, text);
+    step.append(detail);
+    if (canPlay) {
+      const play = button('', () => beginCountIn(row), 'meal-control');
+      play.append(icon('play'));
+      play.setAttribute('aria-label', `Start ${row.activity.title}`);
+      step.append(play);
+    } else if (isToday && tracksCompletion(row) && !active) {
+      step.append(completionButton(row, 'meal-control'));
+    } else if (active) {
+      const finish = button('', async () => {
+        if (stopTimer(timer.id) && !row.done) await setActivityCompleted(row, true);
+      }, 'meal-control');
+      finish.append(icon('check'));
+      finish.setAttribute('aria-label', `Finish ${row.activity.title} and save time`);
+      step.append(finish);
+    }
+    card.append(step);
+  }
+  return card;
 }
 
 function renderProtectedActivity(row, isToday) {
@@ -452,7 +507,7 @@ function activityEditor(id, startDate = dayKey()) {
   const title = field(form, 'Activity name', 'text', activity?.title ?? ''); title.required = true; title.maxLength = 120;
   const details = field(form, 'Details (optional)', 'textarea', activity?.details ?? ''); details.maxLength = 4000;
   const category = choice(form, 'Category', CATEGORIES.map(item => [item, item]), activity?.category ?? 'Personal');
-  const frequency = choice(form, 'Repeat', [['once', 'Once'], ['daily', 'Every day'], ['weekly', 'Every week'], ['interval', 'Every N days']], existing?.frequency ?? 'once');
+  const frequency = choice(form, 'Repeat', [['once', 'Once (until complete)'], ['daily', 'Every day'], ['weekly', 'Every week'], ['interval', 'Every N days']], existing?.frequency ?? 'once');
   const interval = field(form, 'Days between sessions', 'number', existing?.intervalDays ?? 3);
   interval.min = 2; interval.max = MAX_REPEAT_DAYS; interval.step = 1;
   const grid = element('div', undefined, 'form-grid'); form.append(grid);
@@ -498,7 +553,7 @@ function activityEditor(id, startDate = dayKey()) {
   title.focus();
 }
 
-function activityDetails(id, date) {
+function activityDetails(id, date, todayRow = null) {
   const activity = store.state.activities.find(item => item.id === id); if (!activity) return;
   const schedule = scheduleOn(activity, date) ?? activity.schedules.at(-1);
   openDialog(activity.title);
@@ -506,6 +561,14 @@ function activityDetails(id, date) {
     element('p', scheduleSummary(schedule), 'hint'));
   if (activity.details) modalBody.append(element('p', activity.details, 'dialog-details'));
   modalBody.append(button('Edit activity', () => activityEditor(id), 'secondary'));
+  if (todayRow && tracksCompletion(todayRow)) {
+    modalBody.append(button(todayRow.done ? 'Mark pending' : 'Mark complete', async () => {
+      const action = document.activeElement;
+      action.disabled = true;
+      await setActivityCompleted(todayRow, !todayRow.done);
+      closeDialog();
+    }, 'text-button'));
+  }
   if (schedule.protected) return;
   const timerName = store.state.settings.timerShortcut, reminderName = store.state.settings.reminderShortcut;
   if (timerName || reminderName) {
@@ -526,16 +589,19 @@ function manageActivities() {
   if (!store.state.activities.length) { empty(modalBody, 'No activities yet.', 'Your scheduled and archived activities will appear here.', button('New activity', () => activityEditor(), 'primary')); return; }
   modalBody.append(button('+ New activity', () => activityEditor(), 'primary'));
   const filter = choice(modalBody, 'Category', [['', 'All categories'], ...CATEGORIES.map(category => [category, category])], manageCategory);
-  const activities = [...store.state.activities].reverse();
+  const type = choice(modalBody, 'Repeat', [['', 'All activities'], ['once', 'Once (until complete)']], '');
+  const activities = [...store.state.activities].reverse().sort((a, b) => b.createdAt - a.createdAt);
+  modalBody.append(element('p', 'Newest first', 'hint'));
   const list = element('div');
   modalBody.append(list);
   for (const activity of activities) {
     const schedule = scheduleOn(activity, dayKey()) ?? activity.schedules.at(-1);
     const item = element('div', undefined, 'manage-item');
     item.dataset.category = activity.category;
+    item.dataset.frequency = schedule.frequency;
     const dates = schedule.endDate ? `${formatDate(schedule.startDate)} to ${formatDate(schedule.endDate)}` : `Starts ${formatDate(schedule.startDate)}`;
     item.append(element('p', activity.title), element('p', `${activity.category} · ${scheduleSummary(schedule)}`, 'hint'),
-      element('p', `${activity.archivedOn ? 'Archived · ' : ''}${dates}`, 'hint'));
+      element('p', `${activity.archivedOn ? 'Archived · ' : ''}${dates} · Added ${formatDate(dayKey(new Date(activity.createdAt)))}`, 'hint'));
     const controls = element('div', undefined, 'button-row');
     controls.append(button('Details', () => activityDetails(activity.id, dayKey()), 'text-button'),
       button('Edit', () => activityEditor(activity.id), 'text-button'), button(activity.archivedOn ? 'Restore' : 'Archive', async () => {
@@ -551,16 +617,18 @@ function manageActivities() {
     }, 'text-button'));
     item.append(controls); list.append(item);
   }
-  const noMatch = element('p', 'No activities in this category.', 'muted list-empty');
+  const noMatch = element('p', 'No matching activities.', 'muted list-empty');
   list.append(noMatch);
   function applyCategory() {
     manageCategory = filter.value;
     for (const item of list.querySelectorAll('.manage-item')) {
-      item.hidden = Boolean(manageCategory) && item.dataset.category !== manageCategory;
+      item.hidden = (Boolean(manageCategory) && item.dataset.category !== manageCategory) ||
+        (type.value === 'once' && item.dataset.frequency !== 'once');
     }
     noMatch.hidden = Boolean(list.querySelector('.manage-item:not([hidden])'));
   }
   filter.addEventListener('change', applyCategory);
+  type.addEventListener('change', applyCategory);
   applyCategory();
 }
 

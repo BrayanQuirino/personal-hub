@@ -1,4 +1,4 @@
-import { birthdayKey, CATEGORIES, MAX_BIRTHDAYS, MAX_REPEAT_DAYS, validDay, validStartTime, productKey, receiptKey, SPENDING_CATEGORIES, STOCK_UNITS } from './domain.js';
+import { birthdayKey, CATEGORIES, MAX_BIRTHDAYS, MAX_REPEAT_DAYS, validDay, validStartTime, productKey, receiptKey, SPENDING_CATEGORIES, STOCK_UNITS, STOCK_GROUPS } from './domain.js';
 
 export const MAX_BACKUP_BYTES = 2500000;
 export function emptyState() {
@@ -71,7 +71,9 @@ function validateSpending(spending) {
         Number.isInteger(cycle.days) && number(cycle.days, 0, 40000), 'inventory cycle.');
       return { date: cycle.date, days: cycle.days };
     });
+    requireValue(product.group === undefined || STOCK_GROUPS.includes(product.group), 'inventory group.');
     return { id: product.id, name: product.name.trim(), unit: product.unit, quantity: product.quantity,
+      ...(product.group === undefined ? {} : { group: product.group }),
       updated: product.updated, started: product.started, cycles };
   });
   requireValue(unique(products, product => product.id) && unique(products, product => productKey(product.name, product.unit)), 'duplicate inventory products.');

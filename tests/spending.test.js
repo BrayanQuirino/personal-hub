@@ -29,10 +29,13 @@ test('stock consumption measures a full cycle and corrected counts do not invent
   const state = emptyState();
   saveReceipt(state, receipt(), '2026-12-08');
   const [milk] = state.spending.products;
+  assert.equal(milk.group, 'Fridge');
   setStock(state, { ...milk, name: ' milk ', quantity: 1 }, '2026-12-06', 'consume');
   setStock(state, { ...milk, quantity: 0 }, '2026-12-08', 'consume');
   assert.deepEqual(milk.cycles, [{ date: '2026-12-08', days: 6 }]);
   setStock(state, { ...milk, quantity: 1 }, '2026-12-08');
   setStock(state, { ...milk, quantity: 0 }, '2026-12-09', 'consume');
   assert.equal(milk.cycles.length, 1);
+  setStock(state, { ...milk, group: 'Pantry', quantity: milk.quantity }, '2026-12-09');
+  assert.equal(decodeBackup(encodeBackup(state)).spending.products[0].group, 'Pantry');
 });

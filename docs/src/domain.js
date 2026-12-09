@@ -116,6 +116,15 @@ export function scheduleOn(activity, date) {
 
 export const SPENDING_CATEGORIES = ['Groceries', 'Household', 'Eating out', 'Transport', 'Health', 'Other'];
 export const STOCK_UNITS = ['unit', 'pack', 'carton', 'bottle', 'bag', 'kg', 'g', 'L', 'mL'];
+export const STOCK_GROUPS = ['Fridge', 'Pantry', 'Produce', 'Household'];
+
+export function stockGroup(name, category) {
+  const label = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  if (category === 'Household' || /\b(soap|detergent|dish soap|cleaner|bleach|shampoo|jabon|detergente|cloro|papel higienico|limpiador)\b/.test(label)) return 'Household';
+  if (/\b(milk|eggs?|cheese|yogur\w*|cream|butter|leche|huevos?|queso|crema|mantequilla|carne|pollo|chicken|beef)\b/.test(label)) return 'Fridge';
+  if (/\b(tomato\w*|jitomate\w*|tomate\w*|apple\w*|manzana\w*|avocado\w*|aguacate\w*|banana\w*|platano\w*|lettuce|lechuga\w*|onion\w*|cebolla\w*|potato\w*|papa\w*|limon\w*|lemon\w*|carrot\w*|zanahoria\w*)\b/.test(label)) return 'Produce';
+  return 'Pantry';
+}
 
 export function productKey(name, unit) {
   return JSON.stringify([name.trim().normalize('NFC').toLowerCase().replace(/\s+/g, ' '), unit]);
@@ -126,12 +135,12 @@ export function receiptKey({ merchant, date, totalCents, lines }) {
     lines.map(line => JSON.stringify([line.name.trim().toLowerCase(), line.quantity, line.unit, line.cents])).sort()]);
 }
 
-export function setStock(state, { name, unit, quantity }, date, kind = 'count') {
+export function setStock(state, { name, unit, quantity, group, category }, date, kind = 'count') {
   state.spending ??= { receipts: [], products: [] };
   const key = productKey(name, unit);
   let product = state.spending.products.find(item => productKey(item.name, item.unit) === key);
   if (!product) {
-    product = { id: uid(), name, unit, quantity: 0, updated: date, started: null, cycles: [] };
+    product = { id: uid(), name, unit, group: group ?? stockGroup(name, category), quantity: 0, updated: date, started: null, cycles: [] };
     state.spending.products.push(product);
   }
   const next = kind === 'purchase' ? Math.round((product.quantity + quantity) * 1000) / 1000 : quantity;
@@ -151,6 +160,7 @@ export function setStock(state, { name, unit, quantity }, date, kind = 'count') 
     product.started = null;
   }
   product.quantity = next;
+  if (group) product.group = group;
   if (date > product.updated) product.updated = date;
   return product;
 }
