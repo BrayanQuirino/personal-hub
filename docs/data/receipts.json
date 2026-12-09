@@ -271,6 +271,275 @@
       "totalCents": 15000,
       "category": "Transport",
       "lines": []
+    },
+    {
+      "merchant": "Existing inventory (estimated value; not a new purchase)",
+      "date": "2026-12-09",
+      "totalCents": 186400,
+      "category": "Groceries",
+      "lines": [
+        {
+          "name": "Peanut Butter",
+          "quantity": 80,
+          "unit": "g",
+          "cents": 1800,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase. 80 g provisional; original size unclear."
+        },
+        {
+          "name": "Maruchan Instant Ramen",
+          "quantity": 1,
+          "unit": "pack",
+          "cents": 1800,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase."
+        },
+        {
+          "name": "Granola",
+          "quantity": 10,
+          "unit": "g",
+          "cents": 200,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase."
+        },
+        {
+          "name": "Chia Seeds",
+          "quantity": 20,
+          "unit": "g",
+          "cents": 500,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase."
+        },
+        {
+          "name": "Oats",
+          "quantity": 3,
+          "unit": "kg",
+          "cents": 13500,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase."
+        },
+        {
+          "name": "Soy Sauce",
+          "quantity": 300,
+          "unit": "mL",
+          "cents": 4500,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase."
+        },
+        {
+          "name": "Canned Tuna",
+          "quantity": 8,
+          "unit": "unit",
+          "cents": 18400,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase."
+        },
+        {
+          "name": "Pickled Chilies",
+          "quantity": 1,
+          "unit": "unit",
+          "cents": 2800,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase. Can weight unconfirmed."
+        },
+        {
+          "name": "Canned Mixed Vegetables",
+          "quantity": 1,
+          "unit": "unit",
+          "cents": 2800,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase. Can weight reported as approximately 400 g; other cans unconfirmed."
+        },
+        {
+          "name": "Canned Corn",
+          "quantity": 1,
+          "unit": "unit",
+          "cents": 2800,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase."
+        },
+        {
+          "name": "Canned Peas",
+          "quantity": 1,
+          "unit": "unit",
+          "cents": 2800,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase."
+        },
+        {
+          "name": "Canned Mushrooms",
+          "quantity": 1,
+          "unit": "unit",
+          "cents": 4500,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase."
+        },
+        {
+          "name": "Olive Oil",
+          "quantity": 500,
+          "unit": "mL",
+          "cents": 15000,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase. May overlap with previously recorded Kirkland olive oil; review local stock."
+        },
+        {
+          "name": "Tomato Purée",
+          "quantity": 200,
+          "unit": "g",
+          "cents": 1200,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase."
+        },
+        {
+          "name": "Nuts",
+          "quantity": 20,
+          "unit": "g",
+          "cents": 800,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase."
+        },
+        {
+          "name": "Raisins",
+          "quantity": 20,
+          "unit": "g",
+          "cents": 400,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase."
+        },
+        {
+          "name": "Spaghetti",
+          "quantity": 2,
+          "unit": "pack",
+          "cents": 3600,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase."
+        },
+        {
+          "name": "Pancake Mix",
+          "quantity": 0.5,
+          "unit": "bag",
+          "cents": 2500,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase."
+        },
+        {
+          "name": "Frosted Flakes (Zucaritas)",
+          "quantity": 0.333,
+          "unit": "bag",
+          "cents": 2500,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase."
+        },
+        {
+          "name": "Corn Flakes",
+          "quantity": 0.333,
+          "unit": "bag",
+          "cents": 2500,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase. One-third package provisional."
+        },
+        {
+          "name": "Eggs",
+          "quantity": 16,
+          "unit": "unit",
+          "cents": 6400,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase."
+        },
+        {
+          "name": "Butter",
+          "quantity": 20,
+          "unit": "g",
+          "cents": 600,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase."
+        },
+        {
+          "name": "Yogurt 200 g",
+          "quantity": 6,
+          "unit": "unit",
+          "cents": 9000,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase."
+        },
+        {
+          "name": "Pickles",
+          "quantity": 2,
+          "unit": "kg",
+          "cents": 22000,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase."
+        },
+        {
+          "name": "Mustard (variety unconfirmed)",
+          "quantity": 1,
+          "unit": "bottle",
+          "cents": 4500,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase. One bottle assumed; quantity and variety unconfirmed."
+        },
+        {
+          "name": "Gochujang Hot Pepper Paste",
+          "quantity": 200,
+          "unit": "g",
+          "cents": 9000,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase."
+        },
+        {
+          "name": "Takoyaki",
+          "quantity": 1,
+          "unit": "kg",
+          "cents": 35000,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase."
+        },
+        {
+          "name": "Korean Tteokbokki Spicy Rice Cakes",
+          "quantity": 1,
+          "unit": "pack",
+          "cents": 9500,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase. One package assumed."
+        },
+        {
+          "name": "Holanda Lemon Ice Cream",
+          "quantity": 0.5,
+          "unit": "unit",
+          "cents": 5500,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase."
+        }
+      ]
     }
   ]
 }
