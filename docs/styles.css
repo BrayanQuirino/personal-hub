@@ -295,9 +295,9 @@
   display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;gap:5px;padding:8px 9px;
   border-color:var(--activity-tone);
 }
-.activity-session-heading{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.activity-session-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;padding-right:44px}
 .activity-session-heading .activity-illustration{width:36px;height:26px}
-.activity-session-readout{display:grid;gap:3px;min-width:0}
+.activity-session-readout{display:grid;align-content:center;gap:3px;min-width:0;padding:0;text-align:left}
 .activity-card-active .activity-name{font-size:14px}
 .activity-session-clock{font:650 clamp(18px,5vw,26px)/1 var(--numbers);font-variant-numeric:tabular-nums}
 .activity-session-actions button{min-width:48px;padding:4px;background:var(--surface-2)}

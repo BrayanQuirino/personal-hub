@@ -147,7 +147,7 @@ async function render() {
       }
       return;
     }
-    if (renderId !== agendaRender) return;
+    if (renderId !== agendaRender || activityDate === cardExitDate) return;
   }
   const content = $('content'), scrollTop = content.scrollTop;
   $('storage-fault').hidden = !store.fault;
@@ -198,12 +198,13 @@ async function render() {
     const card = element('article', undefined, `activity-card${row.done ? ' is-done' : ''}`);
     card.dataset.category = row.activity.category;
     const canStart = isToday && !row.done && Boolean(row.schedule?.minutes);
+    const completion = isToday ? completionButton(row) : null;
     const detail = button('', () => {
-      if (!canStart || activityDate !== dayKey()) { activityDetails(row.activity.id, row.date); return; }
-      beginCountIn(row);
+      if (completion && !row.done) completion.click();
+      else activityDetails(row.activity.id, row.date);
     }, 'activity-detail');
     detail.id = `activity-open-${row.activity.id}`;
-    if (canStart) detail.setAttribute('aria-label', `Start ${row.activity.title}, ${row.activity.category}, ${row.schedule.minutes} minutes`);
+    if (completion && !row.done) detail.setAttribute('aria-label', `Mark complete: ${row.activity.title}`);
     const meta = element('span', undefined, 'activity-meta');
     meta.textContent = [row.activity.category, row.schedule && `${row.schedule.minutes} min`,
       row.overdue && `Since ${formatDate(row.date)}`].filter(Boolean).join(' · ');
@@ -211,15 +212,12 @@ async function render() {
     copy.append(element('span', row.activity.title, 'activity-name'), meta);
     const illustration = renderActivityIllustration(row, card);
     detail.append(renderActivityTime(row), illustration, copy);
+    card.append(detail);
     if (canStart) {
       card.classList.add('has-play');
-      const play = element('span', undefined, 'activity-play');
-      play.setAttribute('aria-hidden', 'true');
-      play.append(icon('play'));
-      detail.append(play);
+      card.append(activityPlayButton(row));
     }
-    card.append(detail);
-    if (isToday) card.append(completionButton(row));
+    if (completion) card.append(completion);
     append(card);
   }
   renderTimer();
@@ -245,7 +243,7 @@ function renderActivityIllustration(row, card) {
   return illustration;
 }
 
-async function completeFromCard(row, control, removeCard, beforeSave) {
+async function completeFromCard(row, control, removeCard, beforeSave, showCheck = true) {
   if (cardCompletionInProgress || activityDate !== dayKey()) return;
   const list = $('activity-list');
   const tile = control.closest('[data-card-key]');
@@ -259,8 +257,7 @@ async function completeFromCard(row, control, removeCard, beforeSave) {
   pendingWrites++;
   try {
     if (!row.done) {
-      const checkmark = icon('check');
-      control.replaceChildren(checkmark);
+      if (showCheck) control.replaceChildren(icon('check'));
       if (departing) {
         cardExitDate = date;
         tile.classList.add('card-completing');
@@ -278,12 +275,13 @@ async function completeFromCard(row, control, removeCard, beforeSave) {
         }
         target.addEventListener('animationend', finish);
       });
-      cardExitDate = null;
     }
     if (activityDate !== date || dayKey() !== date || (beforeSave && !beforeSave())) {
+      cardExitDate = null;
       render();
       return;
     }
+    cardExitDate = null;
     const saved = await setActivityCompleted(row, !row.done);
     if (saved && positions && view === 'today' && activityDate === date) {
       for (const card of list.children) {
@@ -311,9 +309,18 @@ async function completeFromCard(row, control, removeCard, beforeSave) {
   }
 }
 
-function completionButton(row, className = 'activity-complete', removeCard = true) {
+function activityPlayButton(row, className = 'activity-play') {
+  const play = button('', () => {
+    if (activityDate === dayKey()) beginCountIn(row);
+  }, className);
+  play.append(icon('play'));
+  play.setAttribute('aria-label', `Start timer: ${row.activity.title}`);
+  return play;
+}
+
+function completionButton(row, className = 'activity-complete', removeCard = true, beforeSave) {
   const toggle = button('', async () => {
-    await completeFromCard(row, toggle, removeCard);
+    await completeFromCard(row, toggle, removeCard, beforeSave);
   }, className);
   toggle.id = `activity-complete-${row.activity.id}`;
   toggle.append(icon(row.done ? 'check' : 'circle'));
@@ -331,7 +338,14 @@ function renderMealCard({ meal, cook, eat, tracked }, isToday, timer) {
     const step = element('div', undefined, cooking ? 'meal-step meal-cook' : 'meal-step meal-eat');
     const active = isToday && timer?.activityId === row.activity.id && timer.occurrenceDate === row.date;
     const canPlay = isToday && cooking && !row.done && !row.schedule?.protected && row.schedule?.minutes && !active;
-    const detail = button('', () => activityDetails(row.activity.id, row.date, isToday ? row : null), 'meal-step-detail');
+    const completion = isToday && !canPlay && tracksCompletion(row) ? completionButton(row, 'meal-control', finishesMeal,
+      active ? () => stopTimer(timer.id) : undefined) : null;
+    const detail = button('', () => {
+      if (canPlay) completeFromCard(row, detail, finishesMeal, undefined, false);
+      else if (completion && !row.done) completion.click();
+      else activityDetails(row.activity.id, row.date);
+    }, 'meal-step-detail');
+    if ((canPlay || completion) && !row.done) detail.setAttribute('aria-label', `Mark complete: ${row.activity.title}`);
     const art = element('img', undefined, 'meal-step-art');
     art.src = cooking ? './assets/activity-cook.webp' : './assets/activity-meal.webp';
     art.alt = ''; art.loading = 'lazy'; art.decoding = 'async';
@@ -341,22 +355,8 @@ function renderMealCard({ meal, cook, eat, tracked }, isToday, timer) {
       element('span', row.done ? `${meta} · Done` : active ? 'Timer active' : meta));
     detail.append(art, text);
     step.append(detail);
-    if (canPlay) {
-      const play = button('', () => beginCountIn(row), 'meal-control');
-      play.append(icon('play'));
-      play.setAttribute('aria-label', `Start ${row.activity.title}`);
-      step.append(play);
-    } else if (isToday && tracksCompletion(row) && !active) {
-      step.append(completionButton(row, 'meal-control', finishesMeal));
-    } else if (active) {
-      const finish = button('', async () => {
-        if (row.done) stopTimer(timer.id);
-        else await completeFromCard(row, finish, finishesMeal, () => stopTimer(timer.id));
-      }, 'meal-control');
-      finish.append(icon('check'));
-      finish.setAttribute('aria-label', `Finish ${row.activity.title} and save time`);
-      step.append(finish);
-    }
+    if (canPlay) step.append(activityPlayButton(row, 'meal-control'));
+    else if (completion) step.append(completion);
     steps.append(step);
   }
   card.append(steps);
@@ -366,14 +366,19 @@ function renderMealCard({ meal, cook, eat, tracked }, isToday, timer) {
 function renderProtectedActivity(row, isToday) {
   const card = element('article', undefined, `activity-card activity-protected${row.done ? ' is-done' : ''}`);
   card.dataset.category = row.activity.category;
-  const detail = button('', () => activityDetails(row.activity.id, row.date), 'activity-detail');
+  const completion = isToday && tracksCompletion(row) ? completionButton(row) : null;
+  const detail = button('', () => {
+    if (completion && !row.done) completion.click();
+    else activityDetails(row.activity.id, row.date);
+  }, 'activity-detail');
+  if (completion && !row.done) detail.setAttribute('aria-label', `Mark complete: ${row.activity.title}`);
   const copy = element('span', undefined, 'activity-copy');
   const end = timeAtEnd(row.schedule.startTime, row.schedule.minutes);
   copy.append(element('span', row.activity.title, 'activity-name'),
     element('span', `Until ${end} · ${row.activity.details || 'Reserved time'}`, 'activity-meta'));
   detail.append(renderActivityTime(row), renderActivityIllustration(row, card), copy);
   card.append(detail);
-  if (isToday && tracksCompletion(row)) card.append(completionButton(row));
+  if (completion) card.append(completion);
   return card;
 }
 
@@ -464,7 +469,7 @@ function stopTimer(id) {
 function renderActiveActivityCard(row, timer) {
   const card = element('article', undefined, 'activity-card activity-card-active');
   card.dataset.category = row.activity.category;
-  const title = element('h2', row.activity.title, 'activity-name');
+  const title = element('span', row.activity.title, 'activity-name');
   const clock = element('span', undefined, 'activity-session-clock');
   clock.setAttribute('role', 'timer');
   clock.setAttribute('aria-label', 'Focus time remaining');
@@ -476,11 +481,13 @@ function renderActiveActivityCard(row, timer) {
     if (stopTimer(timer.id)) ($(`activity-open-${row.activity.id}`) ?? $('content')).focus({ preventScroll: true });
   }, 'secondary');
   actions.append(pause, stop);
-  const readout = element('div', undefined, 'activity-session-readout');
+  const completion = completionButton(row, 'activity-complete', true, () => stopTimer(timer.id));
+  const readout = button('', () => completion.click(), 'activity-session-readout');
+  readout.setAttribute('aria-label', `Mark complete and save time: ${row.activity.title}`);
   readout.append(title, clock);
   const header = element('div', undefined, 'activity-session-heading');
   header.append(renderActivityTime(row), renderActivityIllustration(row, card));
-  card.append(header, readout, actions);
+  card.append(header, readout, actions, completion);
   activeCard = { clock, pause };
   return card;
 }
