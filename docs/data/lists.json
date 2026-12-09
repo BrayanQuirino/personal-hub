@@ -11,6 +11,24 @@
           "text": "Show cumulative time spent on each timed activity by week, month and year, using recorded activity sessions (e.g., three 15-minute reading sessions = 45 minutes this week)."
         }
       ]
+    },
+    {
+      "id": "chat-list-groceries",
+      "title": "Groceries",
+      "items": [
+        {
+          "id": "chat-grocery-apples-20261209",
+          "text": "Apples"
+        },
+        {
+          "id": "chat-grocery-strawberries-20261209",
+          "text": "Strawberries"
+        },
+        {
+          "id": "chat-grocery-bell-peppers-20261209",
+          "text": "Bell peppers"
+        }
+      ]
     }
   ]
 }
