@@ -80,7 +80,7 @@ export function createActivityAlarms({ $, store, readCompletions, storage, canOp
         const completed = await readCompletions(state, today, candidates.some(alarm => alarm.date === tomorrow) ? tomorrow : today);
         if (scan !== key || state !== store.state || document.hidden || !canOpen()) { if (scan === key) scan = ''; return; }
         const done = new Set(completed.map(item => `${item.date}/${item.activityId}`));
-        const upcoming = candidates.filter(alarm => !done.has(`${alarm.date}/${alarm.id}`));
+        const upcoming = candidates.filter(alarm => !alarm.ids.length || !alarm.ids.every(id => done.has(`${alarm.date}/${id}`)));
         if (current && !upcoming.some(alarm => alarm.key === current.key)) dismiss();
         const next = upcoming.find(alarm => (!current || current.key === alarm.key) &&
           decisions.get(alarm.key) !== -1 && (decisions.get(alarm.key) ?? -1) < alarm.attempt);

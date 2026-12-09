@@ -351,50 +351,24 @@ export function installDailyLearning(state, today = dayKey()) {
 }
 
 export function installAcademyRoutine(state, today = dayKey()) {
-  if (state.studyAndJobRoutineInstalled) return 0;
-  const plan = [
-    ['Claude Academy', 3, 5, '16:00'],
-    ['OpenAI Academy', 4, 0, '16:00']
-  ];
-  const toMinutes = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
-  const minutes = 120;
+  if (state.dailyAcademiesInstalled) return 0;
   let added = 0;
-  for (const [title, weekday, secondDay, preferred] of plan) {
-    const existing = state.activities.filter(activity => activity.title === title && activity.category === 'Learning' && !activity.archivedOn &&
-      scheduleOn(activity, today)?.frequency === 'weekly');
-    const scheduledWeekday = activity => parseDay(scheduleOn(activity, today).startDate).getDay();
-    const keep = existing.find(activity => scheduledWeekday(activity) === weekday) ?? existing[0];
+  for (const title of ['Claude Academy', 'OpenAI Academy']) {
+    const existing = state.activities.filter(activity => activity.title === title && activity.category === 'Learning' && !activity.archivedOn);
+    const keep = existing.find(activity => scheduleOn(activity, today)?.frequency === 'daily') ?? existing[0];
     const prior = keep && scheduleOn(keep, today);
-    const keptWeekday = keep ? scheduledWeekday(keep) : weekday;
-    const first = addDays(today, (keptWeekday - parseDay(today).getDay() + 7) % 7);
-    if (!validDay(first)) continue;
-    if (state.academyRoutineInstalled) {
-      for (const activity of existing) {
-        if (activity !== keep && scheduledWeekday(activity) === secondDay && scheduleOn(activity, today).minutes === 60) {
-          toggleArchive(state, activity.id, today);
-        }
-      }
+    for (const activity of existing) {
+      if (activity !== keep && scheduleOn(activity, today)?.frequency === 'weekly') toggleArchive(state, activity.id, today);
     }
-    const nextFour = [first, addDays(first, 7), addDays(first, 14), addDays(first, 21)].filter(validDay);
-    const blocked = nextFour.flatMap(date => [date, addDays(date, -1)].flatMap((sourceDay, priorDay) =>
-      state.activities.filter(activity => activity !== keep && isDue(activity, sourceDay))
-        .map(activity => scheduleOn(activity, sourceDay)).filter(schedule => schedule.startTime)
-        .map(schedule => {
-          const start = toMinutes(schedule.startTime) - priorDay * 1440;
-          return [start, start + schedule.minutes];
-        })));
-    const startTime = [prior?.startTime, preferred, '16:30', '09:00', '12:00', '15:00', '20:15'].find(time => {
-      if (!time) return false;
-      const start = toMinutes(time);
-      return blocked.every(([otherStart, otherEnd]) => start + minutes <= otherStart || start >= otherEnd);
-    });
-    saveActivity(state, { ...prior, title, category: 'Learning', details: keep?.details ?? '', frequency: 'weekly',
-      startDate: prior?.startDate ?? first, minutes, startTime }, keep?.id, today);
+    saveActivity(state, { title, category: 'Learning', details: keep?.details ?? '', frequency: 'daily',
+      startDate: prior?.frequency === 'daily' ? prior.startDate : today, minutes: 30,
+      startTime: prior?.frequency === 'daily' ? prior.startTime : undefined }, keep?.id, today);
     if (!keep) added++;
   }
   added += addRoutinePlan(state, [{ day: 'daily', title: 'Look for a job', category: 'Work', minutes: 60 }], today);
   state.academyRoutineInstalled = true;
   state.studyAndJobRoutineInstalled = true;
+  state.dailyAcademiesInstalled = true;
   return added;
 }
 
@@ -429,15 +403,41 @@ export function timeAtEnd(startTime, minutes) {
 
 const ALARM_LEAD_MINUTES = [15, 10, 5];
 
+export function activityCards(rows) {
+  const pairs = new Map();
+  for (const [meal, titles] of [['Breakfast', ['cook breakfast']], ['Lunch', ['cook', 'cook lunch']], ['Dinner', ['cook dinner']]]) {
+    const eat = rows.find(row => row.activity.category === 'Home' && row.activity.title.toLowerCase() === meal.toLowerCase());
+    const cook = rows.find(row => row.activity.category === 'Home' && titles.includes(row.activity.title.toLowerCase()));
+    if (!eat || !cook || eat.date !== cook.date) continue;
+    const pair = { meal, cook, eat };
+    pairs.set(eat, pair);
+    pairs.set(cook, pair);
+  }
+  const seen = new Set();
+  const cards = [];
+  for (const row of rows) {
+    const pair = pairs.get(row);
+    if (pair && seen.has(pair)) continue;
+    if (pair) seen.add(pair);
+    const steps = pair ? [pair.cook, pair.eat] : [row];
+    const tracked = steps.filter(tracksCompletion);
+    cards.push({ ...pair, row, steps, tracked, category: row.activity.category,
+      key: `${row.date}/${pair?.cook.activity.id ?? row.activity.id}`,
+      done: tracked.length > 0 && tracked.every(step => step.done) });
+  }
+  return cards;
+}
+
 export function dueActivityAlarms(activities, now) {
   const today = dayKey(now);
   const dates = [today, addDays(today, 1)].filter(validDay);
   const time = now.getTime();
   const alarms = [];
   for (const date of dates) {
-    for (const activity of activities) {
-      const schedule = scheduleOn(activity, date);
-      if (!schedule?.startTime || !isDue(activity, date)) continue;
+    for (const card of activityCards(rowsForDate({ activities, completions: [] }, date))) {
+      const first = card.steps.filter(row => row.schedule?.startTime).sort((a, b) => a.schedule.startTime.localeCompare(b.schedule.startTime))[0];
+      if (!first) continue;
+      const { activity, schedule } = first;
       const scheduled = new Date(`${date}T${schedule.startTime}:00`);
       // A wall-clock time skipped by a daylight-saving transition has no real occurrence.
       if (scheduled.getHours() !== Number(schedule.startTime.slice(0, 2)) ||
@@ -449,7 +449,7 @@ export function dueActivityAlarms(activities, now) {
       if (attempt < 0) continue;
       alarms.push({
         key: `${date}/${activity.id}/${schedule.startTime}`,
-        id: activity.id, title: activity.title, date, startsAt, attempt, nextAt: attempts[attempt + 1] ?? null
+        ids: card.tracked.map(step => step.activity.id), title: card.meal ?? activity.title, date, startsAt, attempt, nextAt: attempts[attempt + 1] ?? null
       });
     }
   }
@@ -613,17 +613,17 @@ export function periodStats(state, period, selectedDate, today = dayKey()) {
   let due = 0, done = 0;
   const completionIndex = new Map(state.completions.map(item => [`${item.activityId}/${item.date}`, item]));
   for (let date = start; date <= end; date = addDays(date, 1)) {
-    const rows = rowsForDate(state, date, false, completionIndex).filter(tracksCompletion);
-    const completedCount = rows.filter(row => row.done).length;
+    const cards = activityCards(rowsForDate(state, date, false, completionIndex)).filter(card => card.tracked.length);
+    const completedCount = cards.filter(card => card.done).length;
     const index = bucketIndex(date);
-    for (const row of rows) {
-      const item = categoryStats.get(row.activity.category);
+    for (const card of cards) {
+      const item = categoryStats.get(card.category);
       item.due++;
-      if (row.done) item.done++;
+      if (card.done) item.done++;
     }
-    buckets[index].due += rows.length;
+    buckets[index].due += cards.length;
     buckets[index].done += completedCount;
-    due += rows.length;
+    due += cards.length;
     done += completedCount;
   }
   const sessions = state.sessions.filter(session => session.date >= start && session.date <= end);

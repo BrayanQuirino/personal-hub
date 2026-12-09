@@ -1,5 +1,5 @@
 import { addBirthdays, addDays, addRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, CATEGORIES, installWeeklyRoutine, installAcademyRoutine, installDailyLearning, MAX_REPEAT_DAYS, dayKey, parseDay, validDay, scheduleOn, rowsForDate, saveActivity, toggleCompletion, toggleArchive,
-  applyTimedRoutinePlan, initializeChecklists, saveChecklist, saveChecklistItem, installMealRoutine, installMealPrep, enableMealCompletion, tracksCompletion, makeCompletion, startActivityTimer, timeAtEnd, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodBounds, periodStats, uid } from './domain.js';
+  applyTimedRoutinePlan, initializeChecklists, saveChecklist, saveChecklistItem, installMealRoutine, installMealPrep, enableMealCompletion, tracksCompletion, activityCards, makeCompletion, startActivityTimer, timeAtEnd, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodBounds, periodStats, uid } from './domain.js';
 import { MAX_BACKUP_BYTES, decodeBackup, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan } from './schema.js';
 import { INDEXED_STATE_KEY, STORAGE_KEY } from './storage.js';
 import { COMPLETIONS_CHANGED_KEY, openCompletionStorage } from './completion-storage.js';
@@ -30,6 +30,7 @@ let workerRegistration = null, updatePending = false, lastUpdateCheck = 0, pendi
 let processingTimer = false, failedTimerId = null;
 let countIn = null;
 let activeCard = null, ambientHandoffTimeout = null;
+let cardCompletionInProgress = false;
 const openLists = new Set();
 let listsOpened = false;
 let agendaRender = 0;
@@ -110,8 +111,9 @@ async function completionsFor(state, first, last = first, carryOver = false) {
 
 async function setActivityCompleted(row, checked) {
   if (!store.generation) {
-    commit(next => toggleCompletion(next, row.activity.id, row.date), checked ? 'Activity completed.' : 'Activity marked pending.');
-    return;
+    const saved = commit(next => toggleCompletion(next, row.activity.id, row.date), checked ? 'Activity completed.' : 'Activity marked pending.');
+    await render();
+    return saved;
   }
   pendingWrites++;
   try {
@@ -123,9 +125,11 @@ async function setActivityCompleted(row, checked) {
     try { browserStorage.setItem(COMPLETIONS_CHANGED_KEY, uid()); } catch { /* Other tabs can reload from IndexedDB. */ }
     await render();
     notice(checked ? 'Activity completed.' : 'Activity marked pending.');
+    return true;
   } catch (failure) {
     await render();
     notice(failure.message, true);
+    return false;
   } finally { pendingWrites--; }
 }
 
@@ -160,44 +164,33 @@ async function render() {
   $('day-prev').disabled = activityDate === '2000-01-01';
   $('day-next').disabled = activityDate === '2100-12-31';
   const rows = rowsForDate({ ...state, completions }, activityDate, isToday);
-  const tracked = rows.filter(tracksCompletion);
-  const completed = tracked.filter(row => row.done).length;
+  const cards = activityCards(rows);
+  const tracked = cards.filter(card => card.tracked.length);
+  const completed = tracked.filter(card => card.done).length;
   const percent = tracked.length ? Math.round(completed / tracked.length * 100) : 0;
   $('done-count').textContent = completed; $('total-count').textContent = ` of ${tracked.length}`;
   $('daily-progress').value = percent;
   const list = $('activity-list'); list.replaceChildren();
+  const completedList = $('completed-activity-list'); completedList.replaceChildren();
+  $('completed-activities').hidden = !completed;
+  $('completed-activities-label').textContent = `Completed activities · ${completed}`;
   activeCard = null;
   if (!rows.length) list.append(element('p', 'No activities scheduled.', 'muted list-empty'));
-  const mealPairs = new Map();
-  for (const [meal, titles] of [['Breakfast', ['Cook breakfast']], ['Lunch', ['Cook', 'Cook lunch']], ['Dinner', ['Cook dinner']]]) {
-    const eat = rows.find(row => row.activity.category === 'Home' && row.activity.title.toLowerCase() === meal.toLowerCase());
-    const cook = rows.find(row => row.activity.category === 'Home' && titles.some(title => title.toLowerCase() === row.activity.title.toLowerCase()));
-    if (eat && cook && eat.date === cook.date) {
-      const pair = { meal, eat, cook };
-      mealPairs.set(eat, pair);
-      mealPairs.set(cook, pair);
-    }
-  }
-  const shownMeals = new Set();
-  const stillPending = row => {
-    const pair = mealPairs.get(row);
-    return pair ? !pair.cook.done || !pair.eat.done : !row.done;
-  };
-  const ordered = [...rows].sort((a, b) => Number(stillPending(b)) - Number(stillPending(a)));
-  for (const row of ordered) {
-    const pair = mealPairs.get(row);
-    if (pair) {
-      if (!shownMeals.has(pair)) list.append(renderMealCard(pair, isToday, state.timer));
-      shownMeals.add(pair);
+  for (const detail of cards) {
+    const { row, key, done } = detail;
+    const destination = done ? completedList : list;
+    const append = card => { card.dataset.cardKey = key; destination.append(card); };
+    if (detail.meal) {
+      append(renderMealCard(detail, isToday, state.timer));
       continue;
     }
     if (row.schedule?.protected) {
-      list.append(renderProtectedActivity(row, isToday));
+      append(renderProtectedActivity(row, isToday));
       continue;
     }
     const timer = state.timer;
-    if (isToday && timer?.activityId === row.activity.id && timer.occurrenceDate === row.date) {
-      list.append(renderActiveActivityCard(row, timer));
+    if (isToday && !done && timer?.activityId === row.activity.id && timer.occurrenceDate === row.date) {
+      append(renderActiveActivityCard(row, timer));
       continue;
     }
     const card = element('article', undefined, `activity-card${row.done ? ' is-done' : ''}`);
@@ -225,7 +218,7 @@ async function render() {
     }
     card.append(detail);
     if (isToday) card.append(completionButton(row));
-    list.append(card);
+    append(card);
   }
   renderTimer();
   if (view === 'insights') renderInsights();
@@ -250,12 +243,51 @@ function renderActivityIllustration(row, card) {
   return illustration;
 }
 
-function completionButton(row, className = 'activity-complete') {
+async function completeFromCard(row, control, removeCard, beforeSave) {
+  if (cardCompletionInProgress || activityDate !== dayKey()) return;
+  const list = $('activity-list');
+  const tile = control.closest('[data-card-key]');
+  const motion = removeCard && !row.done && tile?.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const positions = motion ? new Map([...list.children].filter(card => card.dataset.cardKey)
+    .map(card => [card.dataset.cardKey, card.getBoundingClientRect()])) : null;
+  const date = activityDate;
+  control.disabled = true;
+  cardCompletionInProgress = true;
+  pendingWrites++;
+  try {
+    const shrink = motion ? tile.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.12)', opacity: 0 }],
+      { duration: 185, easing: 'cubic-bezier(.4,0,.85,.45)', fill: 'forwards' }) : null;
+    if (shrink) await shrink.finished.catch(() => {});
+    if (activityDate !== date || dayKey() !== date || (beforeSave && !beforeSave())) {
+      shrink?.cancel();
+      return;
+    }
+    const saved = await setActivityCompleted(row, !row.done);
+    if (saved && positions && view === 'today' && activityDate === date) {
+      for (const card of list.children) {
+        const previous = positions.get(card.dataset.cardKey);
+        if (!previous) continue;
+        const rect = card.getBoundingClientRect();
+        const x = previous.left - rect.left, y = previous.top - rect.top;
+        if (x || y) card.animate([{ transform: `translate(${x}px,${y}px)` }, { transform: 'none' }],
+          { duration: 235, easing: 'cubic-bezier(.2,.8,.25,1)' });
+      }
+    }
+    if (view === 'today') {
+      const replacement = $(`activity-complete-${row.activity.id}`);
+      const focus = replacement?.closest('details:not([open])') ? list.querySelector('button') : replacement;
+      (focus ?? $('content')).focus({ preventScroll: true });
+    }
+  } finally {
+    control.disabled = false;
+    pendingWrites--;
+    cardCompletionInProgress = false;
+  }
+}
+
+function completionButton(row, className = 'activity-complete', removeCard = true) {
   const toggle = button('', async () => {
-    if (activityDate !== dayKey()) { render(); return; }
-    toggle.disabled = true;
-    await setActivityCompleted(row, !row.done);
-    if (view === 'today') ($(`activity-complete-${row.activity.id}`) ?? $('content')).focus({ preventScroll: true });
+    await completeFromCard(row, toggle, removeCard);
   }, className);
   toggle.id = `activity-complete-${row.activity.id}`;
   toggle.append(icon(row.done ? 'check' : 'circle'));
@@ -263,12 +295,13 @@ function completionButton(row, className = 'activity-complete') {
   return toggle;
 }
 
-function renderMealCard({ meal, cook, eat }, isToday, timer) {
+function renderMealCard({ meal, cook, eat, tracked }, isToday, timer) {
   const card = element('article', undefined, 'activity-card meal-card');
   card.dataset.meal = meal.toLowerCase();
   card.setAttribute('aria-label', meal);
   const steps = element('div', undefined, 'meal-steps');
   for (const [row, cooking] of [[cook, true], [eat, false]]) {
+    const finishesMeal = tracked.every(step => step === row || step.done);
     const step = element('div', undefined, cooking ? 'meal-step meal-cook' : 'meal-step meal-eat');
     const active = isToday && timer?.activityId === row.activity.id && timer.occurrenceDate === row.date;
     const canPlay = isToday && cooking && !row.done && !row.schedule?.protected && row.schedule?.minutes && !active;
@@ -288,10 +321,11 @@ function renderMealCard({ meal, cook, eat }, isToday, timer) {
       play.setAttribute('aria-label', `Start ${row.activity.title}`);
       step.append(play);
     } else if (isToday && tracksCompletion(row) && !active) {
-      step.append(completionButton(row, 'meal-control'));
+      step.append(completionButton(row, 'meal-control', finishesMeal));
     } else if (active) {
       const finish = button('', async () => {
-        if (stopTimer(timer.id) && !row.done) await setActivityCompleted(row, true);
+        if (row.done) stopTimer(timer.id);
+        else await completeFromCard(row, finish, finishesMeal, () => stopTimer(timer.id));
       }, 'meal-control');
       finish.append(icon('check'));
       finish.setAttribute('aria-label', `Finish ${row.activity.title} and save time`);
@@ -1385,7 +1419,7 @@ document.addEventListener('visibilitychange', () => {
   else { activityAlarms.invalidate(); lastInteraction = Date.now(); tick(); render(); applyWakeLock(); refreshWeather(); checkForUpdate(); syncReceipts(); }
 });
 
-if (!store.fault && (!store.state.weeklyRoutineInstalled || !store.state.dailyBasicsInstalled || !store.state.mealRoutineInstalled || !store.state.mealCompletionInstalled || !store.state.mealPrepInstalled || !store.state.studyAndJobRoutineInstalled || !store.state.dailyLearningInstalled)) {
+if (!store.fault && (!store.state.weeklyRoutineInstalled || !store.state.dailyBasicsInstalled || !store.state.mealRoutineInstalled || !store.state.mealCompletionInstalled || !store.state.mealPrepInstalled || !store.state.dailyAcademiesInstalled || !store.state.dailyLearningInstalled)) {
   let added = 0;
   if (commit(next => {
     added = installWeeklyRoutine(next) + installMealRoutine(next) + installMealPrep(next) + installAcademyRoutine(next) + installDailyLearning(next);

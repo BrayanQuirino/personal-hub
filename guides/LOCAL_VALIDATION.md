@@ -41,7 +41,7 @@ Abre http://localhost:8080/ y verifica manualmente:
 - [ ] Iniciar un temporizador de un minuto, pausar, esperar, reanudar, recargar y guardar. La pausa no suma tiempo y guardar dos veces no duplica sesiones.
 - [ ] Dejar el temporizador más tiempo que su objetivo: solo se guarda como máximo el objetivo. Verificar cruce de medianoche con el reloj automático; no usar datos reales para experimentos de cambio de hora.
 - [ ] Insights muestra totales y datos equivalentes en las tablas. Un periodo sin datos no muestra resultados simulados.
-- [ ] Marca una actividad como completada y recarga. Comprueba que aparezca con una marca al final de Today y que Insights la cuente una sola vez. Cambia de mes y comprueba que solo aparezcan las finalizaciones del periodo elegido. Desmárcala y verifica que se actualicen Today e Insights.
+- [ ] Marca una actividad como completada. Comprueba que la tarjeta se reduzca y las demás ocupen su espacio. Abre Completed activities y comprueba que siga marcada después de recargar. En una tarjeta de comida, completa ambos pasos y comprueba que Today e Insights cuenten una sola actividad. Desmarca una finalización y verifica que se actualicen ambas vistas.
 - [ ] Restaura un respaldo v1 con finalizaciones. Exporta el respaldo completo y luego Export completed activities. Comprueba que ambas copias incluyan las finalizaciones y que la segunda excluya sesiones, listas y notas.
 - [ ] Exportar y restaurar JSON. Comprobar notas y registros, temporizador pausado y permisos apagados. Cancelar la confirmación no cambia nada.
 - [ ] Importar JSON truncado, versión desconocida, valores anidados incorrectos y archivo mayor de 2,5 MB: se rechazan sin cambiar los datos actuales.

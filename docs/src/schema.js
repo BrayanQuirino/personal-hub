@@ -304,7 +304,7 @@ export function validateState(input) {
     });
     requireValue(unique(clean.birthdays, item => item.id) && unique(clean.birthdays, birthdayKey), 'duplicate birthdays.');
   }
-  for (const marker of ['weeklyRoutineInstalled', 'dailyBasicsInstalled', 'mealRoutineInstalled', 'mealCompletionInstalled', 'mealPrepInstalled', 'academyRoutineInstalled', 'studyAndJobRoutineInstalled', 'dailyLearningInstalled']) {
+  for (const marker of ['weeklyRoutineInstalled', 'dailyBasicsInstalled', 'mealRoutineInstalled', 'mealCompletionInstalled', 'mealPrepInstalled', 'academyRoutineInstalled', 'studyAndJobRoutineInstalled', 'dailyLearningInstalled', 'dailyAcademiesInstalled']) {
     if (input[marker] === undefined) continue;
     requireValue(typeof input[marker] === 'boolean', 'routine installation marker.');
     clean[marker] = input[marker];

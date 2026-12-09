@@ -98,7 +98,7 @@ El modo ambiental muestra por defecto el clima de Ciudad de México. La consulta
 La app consulta solo mientras está visible, conserva la última observación y muestra su fecha. Al apagar el clima se cancela la consulta pendiente y se elimina su caché. No hay garantía de datos nuevos sin conexión.
 ## Activity alarms
 
-Activity alarms appear while Personal Hub is visible, including its ambient display. A timed activity gets three alerts at 15, 10 and 5 minutes before its local start time. **Postpone** closes the alert until the next scheduled reminder. **Stop** turns off the remaining reminders for that occurrence. The final alert expires at the activity start time.
+Activity alarms appear while Personal Hub is visible, including its ambient display. A timed activity gets three alerts at 15, 10 and 5 minutes before its local start time. A two-step meal uses one sequence anchored to its earliest scheduled step. **Postpone** closes the alert until the next scheduled reminder. **Stop** turns off the remaining reminders for that occurrence. The final alert expires at the activity start time.
 
 For audio, open **Settings → Activity alarms**, turn on **Play sound for activity alarms**, and save. After a fresh launch, tap the app once to allow Safari to play audio. Hub uses the ambient audio session to follow the iPhone's Ring/Silent switch. Browsers without that audio session show the same visual alerts quietly.
 

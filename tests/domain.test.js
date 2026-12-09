@@ -15,11 +15,14 @@ test('activity alarms offer two postponements and stop at the scheduled time', (
   assert.deepEqual(alarmsAt('10:14'), []);
   for (const [index, time] of ['10:15', '10:20', '10:25'].entries()) {
     const [alarm] = alarmsAt(time);
-    assert.equal(alarm.title, 'Cook breakfast');
+    assert.equal(alarm.title, 'Breakfast');
+    assert.equal(new Date(alarm.startsAt).getHours(), 10);
+    assert.equal(new Date(alarm.startsAt).getMinutes(), 30);
     assert.equal(alarm.attempt, index);
     assert.equal(alarm.nextAt, index === 2 ? null : stamp(date, index === 0 ? '10:20:00' : '10:25:00'));
   }
   assert.equal(alarmsAt('10:30').length, 0);
+  assert.deepEqual(alarmsAt('10:45'), []);
 });
 
 test('early-morning alarms can begin the previous evening', () => {
@@ -49,7 +52,7 @@ test('switching to Japanese keeps the schedule and history and adds one daily au
   assert.equal(audiobook.schedules[0].minutes, 15);
   assert.ok(isDue(audiobook, today) && isDue(audiobook, addDays(today, 1)));
 });
-test('academies get one two-hour weekly block each and job search gets one hour daily', () => {
+test('academies get 30 minutes each day and job search gets one hour daily', () => {
   const today = '2026-12-09';
   const state = emptyState();
   installMealRoutine(state, today);
@@ -63,8 +66,9 @@ test('academies get one two-hour weekly block each and job search gets one hour 
   for (const title of ['Claude Academy', 'OpenAI Academy']) {
     const sessions = learning.filter(activity => activity.title === title);
     assert.equal(sessions.length, 1);
-    assert.ok(sessions.every(activity => activity.schedules[0].frequency === 'weekly'));
-    assert.equal(sessions.reduce((sum, activity) => sum + activity.schedules[0].minutes, 0), 120);
+    assert.equal(sessions[0].schedules[0].frequency, 'daily');
+    assert.equal(sessions[0].schedules[0].minutes, 30);
+    assert.ok(isDue(sessions[0], today) && isDue(sessions[0], addDays(today, 1)));
   }
   assert.notEqual(learning[0].schedules[0].startTime, '16:00');
   const job = restored.activities.find(item => item.title === 'Look for a job');
@@ -80,7 +84,7 @@ test('upgrading the academy routine preserves prior occurrences and retires the 
   }
   const [primary, secondary] = state.activities;
   installAcademyRoutine(state, today);
-  assert.deepEqual(primary.schedules.map(schedule => schedule.minutes), [60, 120]);
+  assert.deepEqual(primary.schedules.map(schedule => schedule.minutes), [60, 30]);
   assert.ok(isDue(secondary, '2026-12-04'));
   assert.ok(!isDue(secondary, '2026-12-11'));
 });
@@ -113,9 +117,9 @@ test('daily chart categories split completed and planned activities within today
   const stats = periodStats(state, 'day', today, today);
   assert.equal(stats.buckets.length, 1);
   assert.equal(stats.done, 1);
-  assert.equal(stats.due, 5);
+  assert.equal(stats.due, 4);
   assert.deepEqual(stats.categories.filter(entry => entry.due), [
-    { category: 'Learning', due: 1, done: 0 }, { category: 'Home', due: 4, done: 1 }
+    { category: 'Learning', due: 1, done: 0 }, { category: 'Home', due: 3, done: 1 }
   ]);
 });
 
@@ -132,6 +136,9 @@ test('installed meals can be completed without starting a timer or changing past
   assert.equal(rowsForDate(restored, yesterday).filter(row => row.schedule.protected && tracksCompletion(row)).length, 0);
   const lunch = meals.find(row => row.activity.title === 'Lunch');
   toggleCompletion(restored, lunch.activity.id, today, stamp(today));
+  assert.equal(periodStats(restored, 'month', today.slice(0, 7), today).done, 0);
+  const cook = rowsForDate(restored, today).find(row => row.activity.title === 'Cook');
+  toggleCompletion(restored, cook.activity.id, today, stamp(today));
   assert.equal(periodStats(restored, 'month', today.slice(0, 7), today).done, 1);
   assert.throws(() => startActivityTimer(restored, lunch.activity.id, today, today, stamp(today)), /no longer available/);
 });
