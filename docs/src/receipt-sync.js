@@ -1,4 +1,4 @@
-import { dayKey, receiptKey, saveReceipt, validDay, CATEGORIES, addBirthdays, birthdayKey, MAX_BIRTHDAYS, initializeChecklists } from './domain.js';
+import { dayKey, receiptKey, saveReceipt, validDay, CATEGORIES, validStartTime, addBirthdays, birthdayKey, MAX_BIRTHDAYS, initializeChecklists } from './domain.js';
 import { validateReceipt } from './schema.js';
 
 // Public, append-only receipt feed. Local stock and other device data stay local.
@@ -101,15 +101,21 @@ export function createReceiptSync({ store, commit, notice }) {
           if (!item || typeof item.id !== 'string' || !/^chat-[a-zA-Z0-9-]{1,150}$/.test(item.id) ||
               ids.has(item.id) || typeof item.title !== 'string' || !item.title.trim() || item.title.length > 120 ||
               !CATEGORIES.includes(item.category) || !validDay(item.date) ||
-              !Number.isInteger(item.minutes) || item.minutes < 1 || item.minutes > 1440) throw new Error('Invalid shared activity.');
+              !Number.isInteger(item.minutes) || item.minutes < 1 || item.minutes > 1440 ||
+              (item.frequency !== undefined && !['once', 'daily'].includes(item.frequency)) ||
+              (item.startTime !== undefined && !validStartTime(item.startTime))) throw new Error('Invalid shared activity.');
           ids.add(item.id);
         }
-        const missing = state => feed.activities.filter(item => !state.activities.some(activity => activity.id === item.id));
+        const missing = state => feed.activities.filter(item => !state.activities.some(activity =>
+          activity.id === item.id || (item.frequency === 'daily' && activity.category === item.category &&
+            activity.title.trim().toLowerCase() === item.title.trim().toLowerCase() &&
+            activity.schedules.at(-1)?.frequency === 'daily')));
         if (missing(store.state).length) commit(next => {
           for (const item of missing(next)) next.activities.push({
             id: item.id, title: item.title.trim(), details: '', category: item.category,
             createdAt: Date.now(), archivedOn: null, archives: [],
-            schedules: [{ from: item.date, startDate: item.date, frequency: 'once', minutes: item.minutes }]
+            schedules: [{ from: item.date, startDate: item.date, frequency: item.frequency ?? 'once', minutes: item.minutes,
+              ...(item.startTime === undefined ? {} : { startTime: item.startTime }) }]
           });
         }, 'Shared activities synced.');
       } catch {
