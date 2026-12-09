@@ -45,7 +45,35 @@
       "category": "Learning",
       "date": "2026-12-11",
       "minutes": 120,
-      "frequency": "weekly"
+      "frequency": "weekly",
+      "startTime": "09:00"
+    },
+    {
+      "id": "chat-20261209-microphone-study",
+      "title": "Learn to use microphones",
+      "category": "Learning",
+      "date": "2026-12-16",
+      "minutes": 30,
+      "frequency": "weekly",
+      "startTime": "15:00"
+    },
+    {
+      "id": "chat-20261209-record-edit-study",
+      "title": "Learn recording and video editing",
+      "category": "Learning",
+      "date": "2026-12-11",
+      "minutes": 60,
+      "frequency": "weekly",
+      "startTime": "16:00"
+    },
+    {
+      "id": "chat-20261209-influencer-recording",
+      "title": "Record influencer content with Suzu",
+      "category": "Projects",
+      "date": "2026-12-13",
+      "minutes": 90,
+      "frequency": "weekly",
+      "startTime": "15:00"
     }
   ]
 }
