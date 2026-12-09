@@ -268,6 +268,7 @@ function renderMealCard({ meal, cook, eat }, isToday, timer) {
   const card = element('article', undefined, 'activity-card meal-card');
   card.dataset.meal = meal.toLowerCase();
   card.setAttribute('aria-label', meal);
+  const steps = element('div', undefined, 'meal-steps');
   for (const [row, cooking] of [[cook, true], [eat, false]]) {
     const step = element('div', undefined, cooking ? 'meal-step meal-cook' : 'meal-step meal-eat');
     const active = isToday && timer?.activityId === row.activity.id && timer.occurrenceDate === row.date;
@@ -297,8 +298,9 @@ function renderMealCard({ meal, cook, eat }, isToday, timer) {
       finish.setAttribute('aria-label', `Finish ${row.activity.title} and save time`);
       step.append(finish);
     }
-    card.append(step);
+    steps.append(step);
   }
+  card.append(steps);
   return card;
 }
 
