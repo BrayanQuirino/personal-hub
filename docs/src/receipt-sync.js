@@ -1,4 +1,4 @@
-import { dayKey, receiptKey, saveReceipt, validDay, CATEGORIES, addBirthdays, birthdayKey, MAX_BIRTHDAYS } from './domain.js';
+import { dayKey, receiptKey, saveReceipt, validDay, CATEGORIES, addBirthdays, birthdayKey, MAX_BIRTHDAYS, initializeChecklists } from './domain.js';
 import { validateReceipt } from './schema.js';
 
 // Public, append-only receipt feed. Local stock and other device data stay local.
@@ -41,6 +41,51 @@ export function createReceiptSync({ store, commit, notice }) {
         }, 'Shared calendar synced.');
       } catch {
         notice('Shared calendar could not sync. Local data is unchanged.', true);
+      }
+      try {
+        const response = await fetch(new URL('../data/lists.json', import.meta.url), { cache: 'no-store', credentials: 'same-origin' });
+        if (!response.ok) throw new Error('Lists feed unavailable.');
+        const raw = await response.text();
+        if (raw.length > 2500000) throw new Error('Lists feed too large.');
+        const feed = JSON.parse(raw);
+        const validId = id => typeof id === 'string' && /^chat-[a-zA-Z0-9-]{1,150}$/.test(id);
+        if (feed?.format !== 'personal-hub-shared-lists' || feed.version !== 1 ||
+            !Array.isArray(feed.lists) || feed.lists.length > 100) throw new Error('Invalid lists feed.');
+        const ids = new Set();
+        for (const list of feed.lists) {
+          if (!list || !validId(list.id) || ids.has(list.id) || typeof list.title !== 'string' ||
+              !list.title.trim() || list.title.length > 80 || !Array.isArray(list.items) || list.items.length > 200)
+            throw new Error('Invalid shared list.');
+          ids.add(list.id);
+          const itemIds = new Set();
+          for (const item of list.items) {
+            if (!item || !validId(item.id) || itemIds.has(item.id) || typeof item.text !== 'string' ||
+                !item.text.trim() || item.text.length > 240) throw new Error('Invalid shared list item.');
+            itemIds.add(item.id);
+          }
+        }
+        const findList = (state, list) => (state.lists ?? []).find(existing => existing.id === list.id) ??
+          (state.lists ?? []).find(existing => existing.title.trim().toLowerCase() === list.title.trim().toLowerCase());
+        const needsSync = state => feed.lists.some(list => {
+          const existing = findList(state, list);
+          return !existing || list.items.some(item => !existing.items.some(saved => saved.id === item.id));
+        });
+        if (needsSync(store.state)) commit(next => {
+          initializeChecklists(next);
+          for (const list of feed.lists) {
+            let existing = findList(next, list);
+            if (!existing) {
+              existing = { id: list.id, title: list.title.trim(), items: [] };
+              next.lists.push(existing);
+            }
+            for (const item of list.items) {
+              if (!existing.items.some(saved => saved.id === item.id))
+                existing.items.push({ id: item.id, text: item.text.trim(), checked: false });
+            }
+          }
+        }, 'Shared lists synced.');
+      } catch {
+        notice('Shared lists could not sync. Local data is unchanged.', true);
       }
       // Stable IDs preserve completion and edits across repeated imports.
       try {
