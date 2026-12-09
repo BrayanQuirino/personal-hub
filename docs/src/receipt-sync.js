@@ -1,4 +1,4 @@
-import { dayKey, receiptKey, saveReceipt, validDay, CATEGORIES, validStartTime, addBirthdays, birthdayKey, MAX_BIRTHDAYS, initializeChecklists } from './domain.js';
+import { dayKey, receiptKey, saveReceipt, validDay, CATEGORIES, validStartTime, scheduleOn, saveActivity, parseDay, addBirthdays, birthdayKey, MAX_BIRTHDAYS, initializeChecklists } from './domain.js';
 import { validateReceipt } from './schema.js';
 
 // Public, append-only receipt feed. Local stock and other device data stay local.
@@ -111,12 +111,29 @@ export function createReceiptSync({ store, commit, notice }) {
             activity.title.trim().toLowerCase() === item.title.trim().toLowerCase() &&
             activity.schedules.at(-1)?.frequency === 'daily')));
         if (missing(store.state).length) commit(next => {
-          for (const item of missing(next)) next.activities.push({
+          for (const item of missing(next)) {
+            // Allocate the weekly Banti check-in from the existing Thursday focus block.
+            // Only adjust an unchanged two-hour block; leave customized schedules intact.
+            if (item.id === 'chat-20261209-banti-weekly-checkin') {
+              const today = dayKey();
+              const matches = next.activities.filter(activity => {
+                const schedule = scheduleOn(activity, today);
+                return !activity.archivedOn && activity.category === 'Projects' &&
+                  activity.title === 'Betting focus block' && schedule?.frequency === 'weekly' &&
+                  schedule.minutes === 120 && parseDay(schedule.startDate).getDay() === 4;
+              });
+              if (matches.length === 1 && next.timer?.activityId !== matches[0].id) {
+                const activity = matches[0], schedule = scheduleOn(activity, today);
+                saveActivity(next, { ...activity, ...schedule, minutes: 90 }, activity.id, today);
+              }
+            }
+            next.activities.push({
             id: item.id, title: item.title.trim(), details: '', category: item.category,
             createdAt: Date.now(), archivedOn: null, archives: [],
             schedules: [{ from: item.date, startDate: item.date, frequency: item.frequency ?? 'once', minutes: item.minutes,
               ...(item.startTime === undefined ? {} : { startTime: item.startTime }) }]
-          });
+            });
+          }
         }, 'Shared activities synced.');
       } catch {
         notice('Shared activities could not sync. Local data is unchanged.', true);
