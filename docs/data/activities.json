@@ -1,0 +1,27 @@
+{
+  "format": "personal-hub-shared-activities",
+  "version": 1,
+  "activities": [
+    {
+      "id": "chat-20261208-invoice-admin",
+      "title": "Request invoice",
+      "category": "Personal",
+      "date": "2026-12-08",
+      "minutes": 15
+    },
+    {
+      "id": "chat-20261208-complete-inventory",
+      "title": "Complete inventory",
+      "category": "Home",
+      "date": "2026-12-08",
+      "minutes": 30
+    },
+    {
+      "id": "chat-20261208-bathroom-light-bulb",
+      "title": "Buy a bathroom light bulb",
+      "category": "Home",
+      "date": "2026-12-08",
+      "minutes": 15
+    }
+  ]
+}

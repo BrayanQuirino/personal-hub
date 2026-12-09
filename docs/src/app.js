@@ -7,6 +7,7 @@ import { enableAudio, audioReady, playChime, setKeepAwake, shortcutURL, download
 import { clearAppleWeather, createWeatherClient, DEFAULT_WEATHER_LOCATION, readAppleWeather, saveAppleWeather, weatherDescription } from './weather.js';
 import { activityArt, icon } from './activity-icons.js';
 import { createSpendingView } from './spending-view.js';
+import { createReceiptSync } from './receipt-sync.js';
 
 const $ = id => document.getElementById(id);
 // Access storage lazily: even reading window.localStorage may throw in restricted browsers.
@@ -1311,6 +1312,7 @@ function checkForUpdate() {
 
 const renderSpending = createSpendingView({ $, store, commit, element, button, openDialog, closeDialog,
   modal, modalBody, field, choice, check, formError, formatDate, notice });
+const syncReceipts = createReceiptSync({ store, commit, notice });
 const navigationIcons = { today: 'today', calendar: 'calendar', insights: 'stats', lists: 'checklist', spending: 'wallet' };
 document.querySelectorAll('[data-view]').forEach(node => {
   node.prepend(icon(navigationIcons[node.dataset.view]));
@@ -1356,13 +1358,13 @@ window.addEventListener('storage', event => {
   if (oldWeather !== JSON.stringify(store.state.settings.weather)) { weatherClient.clear(); weatherError = ''; refreshWeather(); }
   render(); notice('Data changed in another window. Open forms are kept; review changes before saving.');
 });
-window.addEventListener('online', () => { render(); refreshWeather(); checkForUpdate(); });
+window.addEventListener('online', () => { render(); refreshWeather(); checkForUpdate(); syncReceipts(); });
 window.addEventListener('hashchange', openPreparedRoutine);
 window.addEventListener('offline', () => { render(); renderWeather(); });
-window.addEventListener('pageshow', () => { tick(); refreshWeather(); checkForUpdate(); });
+window.addEventListener('pageshow', () => { tick(); refreshWeather(); checkForUpdate(); syncReceipts(); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) cancelCountIn();
-  else { lastInteraction = Date.now(); tick(); render(); applyWakeLock(); refreshWeather(); checkForUpdate(); }
+  else { lastInteraction = Date.now(); tick(); render(); applyWakeLock(); refreshWeather(); checkForUpdate(); syncReceipts(); }
 });
 
 if (!store.fault && (!store.state.weeklyRoutineInstalled || !store.state.dailyBasicsInstalled || !store.state.mealRoutineInstalled || !store.state.mealCompletionInstalled || !store.state.mealPrepInstalled)) {
@@ -1375,11 +1377,12 @@ if (!store.fault && (!store.state.weeklyRoutineInstalled || !store.state.dailyBa
   }
 } else render();
 openPreparedRoutine();
-tick(); registerOffline(); refreshWeather();
+tick(); registerOffline(); refreshWeather(); syncReceipts();
 if (store.state.settings.keepAwake) applyWakeLock();
 setInterval(() => { if (!document.hidden) tick(); }, 1000);
 setInterval(() => {
   if (document.hidden) return;
   checkForUpdate();
+  syncReceipts();
   if (!$('ambient').hidden) { renderWeather(); refreshWeather(); }
 }, 60000);

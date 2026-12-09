@@ -1,0 +1,276 @@
+{
+  "format": "personal-hub-shared-receipts",
+  "version": 1,
+  "currency": "MXN",
+  "receipts": [
+    {
+      "merchant": "Costco Interlomas",
+      "date": "2026-12-08",
+      "totalCents": 108136,
+      "category": "Groceries",
+      "lines": [
+        {
+          "name": "Kirkland Water 500 mL",
+          "quantity": 40,
+          "unit": "bottle",
+          "cents": 9968,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Estimated net amount; general discount allocated proportionally. One case excluded."
+        },
+        {
+          "name": "Suavitel Fabric Softener",
+          "quantity": 8,
+          "unit": "L",
+          "cents": 24623,
+          "category": "Household",
+          "stock": true,
+          "note": "Estimated net amount; general discount allocated proportionally. Product coupon included."
+        },
+        {
+          "name": "McCormick Mayonnaise 1.7",
+          "quantity": 1,
+          "unit": "unit",
+          "cents": 16865,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Estimated net amount; general discount allocated proportionally."
+        },
+        {
+          "name": "Kirkland Italian Olive Oil",
+          "quantity": 1,
+          "unit": "bottle",
+          "cents": 38818,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Estimated net amount; general discount allocated proportionally."
+        },
+        {
+          "name": "Chocolate Chip Cookies",
+          "quantity": 1,
+          "unit": "pack",
+          "cents": 17862,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Estimated net amount; general discount allocated proportionally."
+        }
+      ]
+    },
+    {
+      "merchant": "Tiendas 3B La Mancha",
+      "date": "2026-12-08",
+      "totalCents": 5304,
+      "category": "Groceries",
+      "lines": [
+        {
+          "name": "Alpura Skim Milk",
+          "quantity": 1,
+          "unit": "L",
+          "cents": 3060,
+          "category": "Groceries",
+          "stock": true
+        },
+        {
+          "name": "Minino (unconfirmed product)",
+          "quantity": 1,
+          "unit": "pack",
+          "cents": 2244,
+          "category": "Other",
+          "stock": true,
+          "note": "Receipt abbreviation unclear; product and unit provisional."
+        }
+      ]
+    },
+    {
+      "merchant": "Toyo Foods",
+      "date": "2026-12-08",
+      "totalCents": 84186,
+      "category": "Groceries",
+      "lines": [
+        {
+          "name": "Nongshim Tonkotsu Kuromayu 101 g",
+          "quantity": 1,
+          "unit": "pack",
+          "cents": 5900,
+          "category": "Groceries",
+          "stock": true
+        },
+        {
+          "name": "Maruchan Kuroi Buta Curry Udon 87 g",
+          "quantity": 1,
+          "unit": "pack",
+          "cents": 6150,
+          "category": "Groceries",
+          "stock": true
+        },
+        {
+          "name": "Sanko Echigo Taruyaki Shoyu 81 g",
+          "quantity": 1,
+          "unit": "pack",
+          "cents": 4245,
+          "category": "Groceries",
+          "stock": true
+        },
+        {
+          "name": "Baby Star Ramen Chicken 22 g",
+          "quantity": 2,
+          "unit": "pack",
+          "cents": 4700,
+          "category": "Groceries",
+          "stock": true
+        },
+        {
+          "name": "Ikari Okonomi Sauce 300 g",
+          "quantity": 1,
+          "unit": "bottle",
+          "cents": 6100,
+          "category": "Groceries",
+          "stock": true
+        },
+        {
+          "name": "Nishiki Premium Musenmai Rice",
+          "quantity": 2.26,
+          "unit": "kg",
+          "cents": 15250,
+          "category": "Groceries",
+          "stock": true
+        },
+        {
+          "name": "Tokai Tokyo Takuan 200 g",
+          "quantity": 1,
+          "unit": "pack",
+          "cents": 5900,
+          "category": "Groceries",
+          "stock": true
+        },
+        {
+          "name": "Yamaki Bonito Flakes 8 g",
+          "quantity": 1,
+          "unit": "pack",
+          "cents": 5150,
+          "category": "Groceries",
+          "stock": true
+        },
+        {
+          "name": "Nagatanien Chahan no Moto Kani 20.4 g",
+          "quantity": 1,
+          "unit": "pack",
+          "cents": 4250,
+          "category": "Groceries",
+          "stock": true
+        },
+        {
+          "name": "Sapporo Ichiban Salt Ramen 100 g",
+          "quantity": 1,
+          "unit": "pack",
+          "cents": 2850,
+          "category": "Groceries",
+          "stock": true
+        },
+        {
+          "name": "Takano Okame Natto 154.8 g",
+          "quantity": 1,
+          "unit": "pack",
+          "cents": 4640,
+          "category": "Groceries",
+          "stock": true
+        },
+        {
+          "name": "Ebara Umakara Kimuchi 500 g",
+          "quantity": 1,
+          "unit": "bottle",
+          "cents": 19050,
+          "category": "Groceries",
+          "stock": true
+        }
+      ]
+    },
+    {
+      "merchant": "Tianguis",
+      "date": "2026-12-08",
+      "totalCents": 15000,
+      "category": "Groceries",
+      "lines": [
+        {
+          "name": "Potatoes",
+          "quantity": 1,
+          "unit": "kg",
+          "cents": 3200,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Estimated share of actual MXN 150 purchase."
+        },
+        {
+          "name": "Cucumber",
+          "quantity": 1,
+          "unit": "unit",
+          "cents": 800,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Estimated share of actual MXN 150 purchase."
+        },
+        {
+          "name": "Carrots",
+          "quantity": 2,
+          "unit": "unit",
+          "cents": 500,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Estimated share of actual MXN 150 purchase."
+        },
+        {
+          "name": "Lettuce",
+          "quantity": 1,
+          "unit": "unit",
+          "cents": 2000,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Estimated share of actual MXN 150 purchase."
+        },
+        {
+          "name": "Avocados",
+          "quantity": 2,
+          "unit": "unit",
+          "cents": 2800,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Estimated share of actual MXN 150 purchase."
+        },
+        {
+          "name": "Apples",
+          "quantity": 2,
+          "unit": "unit",
+          "cents": 2200,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Estimated share of actual MXN 150 purchase."
+        },
+        {
+          "name": "Bananas",
+          "quantity": 0.5,
+          "unit": "kg",
+          "cents": 1500,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Estimated share of actual MXN 150 purchase. Quantity estimated."
+        },
+        {
+          "name": "Zucchini",
+          "quantity": 3,
+          "unit": "unit",
+          "cents": 2000,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Estimated share of actual MXN 150 purchase."
+        }
+      ]
+    },
+    {
+      "merchant": "Gas station (unspecified)",
+      "date": "2026-12-08",
+      "totalCents": 15000,
+      "category": "Transport",
+      "lines": []
+    }
+  ]
+}
