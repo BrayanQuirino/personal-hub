@@ -90,6 +90,13 @@ function empty(parent, title, description, action) {
   if (action) box.append(action); parent.append(box);
 }
 function formatDate(date) { return new Date(`${date}T12:00:00`).toLocaleDateString('en', { month: 'short', day: 'numeric' }); }
+function renderHeaderDate(date) {
+  const label = $('date-label');
+  label.dateTime = date;
+  label.textContent = parseDay(date).toLocaleDateString('en-US', {
+    weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'
+  });
+}
 function scheduleSummary(schedule) {
   const repeat = { once: 'Once · stays until complete', daily: 'Every day', weekly: 'Every week', interval: `Every ${schedule.intervalDays} days` };
   return `${repeat[schedule.frequency]}${schedule.startTime ? ` · ${schedule.startTime}` : ''} · ${schedule.minutes} min per session`;
@@ -136,6 +143,7 @@ async function setActivityCompleted(row, checked) {
 
 async function render() {
   if (view === 'today' && activityDate === cardExitDate) return;
+  if (view !== 'calendar') renderHeaderDate(view === 'today' ? activityDate : dayKey());
   const state = store.state, renderId = ++agendaRender;
   let completions = [];
   if (view === 'today') {
@@ -162,7 +170,6 @@ async function render() {
   const isToday = activityDate === today;
   $('today-title').textContent = isToday ? 'Today' : activityDate === addDays(today, 1) ? 'Tomorrow' :
     activityDate === addDays(today, -1) ? 'Yesterday' : date.toLocaleDateString('en', { weekday: 'long' });
-  $('date-label').textContent = date.toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' });
   $('day-prev').disabled = activityDate === '2000-01-01';
   $('day-next').disabled = activityDate === '2100-12-31';
   const rows = rowsForDate({ ...state, completions }, activityDate, isToday);
@@ -493,6 +500,7 @@ function renderActiveActivityCard(row, timer) {
 }
 
 function renderCalendar() {
+  renderHeaderDate(calendarDate);
   const state = store.state, today = dayKey(), month = calendarDate.slice(0, 7);
   const year = Number(month.slice(0, 4));
   const dates = new Map();

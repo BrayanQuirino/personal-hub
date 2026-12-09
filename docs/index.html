@@ -21,7 +21,7 @@
   <a href="#content" class="skip-link">Skip to activities</a>
   <div class="app-shell" id="shell">
     <header class="app-header">
-      <a class="brand" href="./" aria-label="Personal Hub home"><span class="brand-mark" aria-hidden="true">PH</span><span>Personal Hub</span></a>
+      <a class="brand" href="./" aria-label="Personal Hub home"><span class="brand-mark" aria-hidden="true">PH</span><time id="date-label"></time></a>
       <div class="header-actions">
         <button id="ambient-open" class="icon-button" type="button" aria-label="Enter ambient mode" title="Ambient mode">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14A8.5 8.5 0 0 1 10 3.5 8.5 8.5 0 1 0 20.5 14Z"/></svg>
@@ -39,20 +39,21 @@
     <div class="app-content">
     <main id="content" tabindex="-1">
       <section id="today-view" aria-labelledby="today-title">
-        <div class="day-navigation" role="group" aria-label="Choose an activity day">
-          <div class="day-heading" aria-live="polite" aria-atomic="true">
-            <p id="date-label" class="muted"></p>
-            <h1 id="today-title" class="today-title">Today</h1>
+        <div class="today-toolbar">
+          <div class="day-navigation" role="group" aria-label="Choose an activity day">
+            <div class="day-heading" aria-live="polite" aria-atomic="true">
+              <h1 id="today-title" class="today-title">Today</h1>
+            </div>
+            <div class="day-arrows">
+              <button type="button" id="day-prev" class="day-arrow" aria-label="Previous day"><span aria-hidden="true">‹</span></button>
+              <button type="button" id="day-next" class="day-arrow" aria-label="Next day"><span aria-hidden="true">›</span></button>
+            </div>
           </div>
-          <div class="day-arrows">
-            <button type="button" id="day-prev" class="icon-button" aria-label="Previous day">‹</button>
-            <button type="button" id="day-next" class="icon-button" aria-label="Next day">›</button>
-          </div>
+          <section class="progress-card" aria-label="Progress for the selected day">
+            <div class="progress-summary"><span>Day progress</span><p class="progress-number"><strong id="done-count">0</strong><span id="total-count"> of 0</span> done</p></div>
+            <progress id="daily-progress" aria-label="Activities complete" max="100" value="0"></progress>
+          </section>
         </div>
-        <section class="progress-card" aria-label="Progress for the selected day">
-          <div class="progress-summary"><span>Day progress</span><p class="progress-number"><strong id="done-count">0</strong><span id="total-count"> of 0</span> done</p></div>
-          <progress id="daily-progress" aria-label="Activities complete" max="100" value="0"></progress>
-        </section>
         <div class="activity-list" id="activity-list"></div>
         <details id="completed-activities" hidden>
           <summary id="completed-activities-label">Completed activities</summary>

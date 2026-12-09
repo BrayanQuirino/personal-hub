@@ -60,10 +60,6 @@
 [data-category="Home"]{--activity-tone:#ffc45e;--activity-fill:#795015}
 [data-category="Projects"]{--activity-tone:#ff8b6b;--activity-fill:#8c3728}
 .today-title{margin:0 0 4px;font-size:26px;letter-spacing:-.5px}
-.day-navigation{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:10px;margin-bottom:6px}
-.day-heading{text-align:center}
-.day-heading .today-title{margin-bottom:0;line-height:1.1}
-.day-navigation .icon-button{font-size:30px}
 .app-shell{height:100vh;height:100dvh;display:flex;flex-direction:column}
 .app-header,.top-nav,.app-footer,.banner,.notice{flex-shrink:0}
 .app-content{position:relative;display:flex;flex:1;min-height:0}
@@ -222,11 +218,13 @@
 .primary{background:var(--accent);color:var(--accent-ink);box-shadow:0 2px 8px #020b1350}
 .primary:active,.secondary:active,.icon-button:active{filter:brightness(1.15)}
 .today-title{font-size:clamp(29px,8vw,40px);font-weight:700;letter-spacing:-.045em}
-.day-navigation{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding:7px 0 0;margin-bottom:11px}
+.day-navigation{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px}
 .day-heading{text-align:left;min-width:0}
-.day-heading .muted{font-size:14px;margin-bottom:1px}
-.day-arrows{display:flex;gap:6px;flex:none}
-.day-arrows .icon-button{border-radius:12px}
+.day-heading .today-title{margin:0;font-size:clamp(19px,5vw,23px);line-height:1.1;letter-spacing:-.03em}
+.day-arrows{display:flex;flex:none}
+.day-arrow{display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:10px}
+.day-arrow span{display:grid;place-items:center;width:31px;height:30px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);font-size:22px;line-height:1}
+.day-arrow:active span{background:var(--surface)}
 .progress-card{
   display:grid;grid-template-columns:1fr;gap:7px;padding:10px 12px;margin-bottom:10px;
   border:1px solid var(--line);border-radius:14px;background:linear-gradient(125deg,#223550,var(--surface) 65%);
@@ -426,6 +424,25 @@
   .app-header{padding-top:0}
 }
 @media (max-width:650px){.activity-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}
+@media (orientation:landscape) and (max-height:500px){
+  .app-shell{
+    padding:env(safe-area-inset-top) max(10px,env(safe-area-inset-right))
+      env(safe-area-inset-bottom) max(10px,env(safe-area-inset-left));
+  }
+  .app-header{min-height:44px;padding:0}
+  .brand-mark{width:27px;height:27px}
+  .today-toolbar{display:flex;align-items:center;gap:16px;margin-bottom:4px}
+  .day-navigation{justify-content:flex-start;margin:0}
+  .today-toolbar .progress-card{flex:1;margin:0;padding:5px 9px}
+  .activity-list{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+  .top-nav{margin:0;overflow:visible}
+  .app-footer{display:none}
+  .notice:not(:empty){padding:2px 0}
+  .banner,.notice{max-height:11dvh;overflow-y:auto}
+}
+@media (orientation:landscape) and (max-height:500px) and (min-width:630px){
+  .activity-list{grid-template-columns:repeat(5,minmax(0,1fr))}
+}
 @media (max-width:345px){
   .activity-card{--tile-pad:8px}
   .activity-card.has-play .activity-copy{padding-right:38px}
