@@ -1,4 +1,4 @@
-import { dayKey, receiptKey, saveReceipt, validDay, CATEGORIES, validStartTime, scheduleOn, saveActivity, parseDay, addBirthdays, birthdayKey, MAX_BIRTHDAYS, initializeChecklists } from './domain.js';
+import { dayKey, receiptKey, saveReceipt, setStock, productKey, STOCK_UNITS, validDay, CATEGORIES, validStartTime, scheduleOn, saveActivity, parseDay, addBirthdays, birthdayKey, MAX_BIRTHDAYS, initializeChecklists } from './domain.js';
 import { validateReceipt } from './schema.js';
 
 // Public, append-only receipt feed. Local stock and other device data stay local.
@@ -160,6 +160,42 @@ export function createReceiptSync({ store, commit, notice }) {
       if (missing(store.state).length) commit(next => {
         for (const receipt of missing(next)) saveReceipt(next, receipt, today);
       }, 'Shared receipts synced.');
+      // Stock counts are separate from purchases and are applied once per backup.
+      try {
+        const response = await fetch(new URL('../data/stock-adjustments.json', import.meta.url), { cache: 'no-store', credentials: 'same-origin' });
+        if (!response.ok) throw new Error('Stock adjustments unavailable.');
+        const raw = await response.text();
+        if (raw.length > 2500000) throw new Error('Stock adjustments too large.');
+        const adjustments = JSON.parse(raw);
+        if (adjustments?.format !== 'personal-hub-stock-adjustments' || adjustments.version !== 1 ||
+            !Array.isArray(adjustments.adjustments) || adjustments.adjustments.length > 10000) throw new Error('Invalid stock adjustments.');
+        const ids = new Set();
+        const quantity = n => Number.isFinite(n) && n >= 0 && n <= 1000000 && Math.round(n * 1000) === n * 1000;
+        for (const item of adjustments.adjustments) {
+          if (!item || typeof item.id !== 'string' || !/^chat-[a-zA-Z0-9-]{1,150}$/.test(item.id) || ids.has(item.id) ||
+              !validDay(item.date) || typeof item.name !== 'string' || !item.name.trim() || item.name.length > 100 ||
+              !STOCK_UNITS.includes(item.unit) || !quantity(item.before) || !quantity(item.remaining) || item.remaining >= item.before)
+            throw new Error('Invalid stock adjustment.');
+          ids.add(item.id);
+        }
+        const pending = state => adjustments.adjustments.filter(item => item.date <= today && !(state.stockAdjustmentIds ?? []).includes(item.id));
+        const matching = (state, item) => state.spending?.products.find(product => productKey(product.name, product.unit) === productKey(item.name, item.unit));
+        const actionable = (state, item) => {
+          const product = matching(state, item);
+          return product && (product.quantity === item.remaining || (product.updated <= item.date && product.quantity === item.before));
+        };
+        if (pending(store.state).some(item => actionable(store.state, item))) commit(next => {
+          for (const item of pending(next)) {
+            if (!actionable(next, item)) continue;
+            const product = matching(next, item);
+            if (product.quantity !== item.remaining) setStock(next, { name: product.name, unit: product.unit, quantity: item.remaining }, item.date, 'consume');
+            (next.stockAdjustmentIds ??= []).push(item.id);
+          }
+        }, 'Shared inventory updated.');
+        if (pending(store.state).length) notice('Some stock adjustments need review because local counts differ.', true);
+      } catch {
+        notice('Stock adjustments could not sync. Existing stock is unchanged by this adjustment.', true);
+      }
     } catch (error) {
       // Network failure must not replace or clear local data.
       if (navigator.onLine !== false) notice('Shared receipts could not sync. Local data is unchanged.', true);
