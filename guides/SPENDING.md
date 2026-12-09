@@ -31,3 +31,7 @@ Categories are Groceries, Household, Eating out, Transport, Health and Other. Un
 Use **Used up** or **Use some** to log consumption. A measured cycle runs from the purchase that started the stock until the stock reaches zero. Adding more before running out extends that cycle. A manual adjustment clears the start date when the quantity changes, so an estimated count does not produce a measured cycle.
 
 The same GitHub Pages app works as an installable PWA on both phones. Use **Settings → Export JSON backup** on the old phone and move the file with AirDrop or Files. On the new phone, add Personal Hub from Safari to the Home Screen, open it from its icon, and use **Settings → Restore selected backup**. Restoring replaces local data. Each phone subsequently keeps its own local records.
+
+## Shared receipt feed
+
+Chat-managed purchases are appended to `docs/data/receipts.json` (public, no sensitive data). The app fetches the feed on launch, foreground, reconnect and once per minute while visible. Each validated receipt is imported through the existing domain logic, with exact receipt-key deduplication. Existing local stock and expenses are preserved. Treat the feed as append-only: editing a published receipt changes its identity; deleting a local receipt does not delete the remote record and it may be imported again. Local edits are not uploaded. To correct a published purchase, coordinate a migration rather than changing a receipt already imported. The feed is not included in the offline shell cache.
