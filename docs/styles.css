@@ -224,12 +224,14 @@
 .primary{background:var(--accent);color:var(--accent-ink);box-shadow:0 2px 8px #020b1350}
 .primary:active,.secondary:active,.icon-button:active{filter:brightness(1.15)}
 .today-title{font-size:clamp(29px,8vw,40px);font-weight:700;letter-spacing:-.045em}
-.day-navigation{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px}
+.day-navigation{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;margin-bottom:5px}
+.day-picker{display:flex;align-items:center;gap:2px;min-width:0}
 .day-heading{text-align:left;min-width:0}
-.day-heading .today-title{margin:0;font-size:clamp(19px,5vw,23px);line-height:1.1;letter-spacing:-.03em}
+.day-heading .today-title{margin:0;font-size:clamp(16px,5vw,23px);line-height:1.1;letter-spacing:-.03em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .day-arrows{display:flex;align-items:center;flex:none}
-.day-done{min-height:44px;margin-right:3px;padding:5px 10px}
-.day-done[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.activity-status{display:flex;align-items:center;gap:2px;background:var(--surface);border-radius:11px}
+.activity-status button{min-width:44px;min-height:44px;padding:4px 8px;border-radius:10px;font-size:13px;font-weight:650;color:var(--muted)}
+.activity-status button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
 .day-arrow{display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:10px}
 .day-arrow span{display:grid;place-items:center;width:31px;height:30px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);font-size:22px;line-height:1}
 .day-arrow:active span{background:var(--surface)}
@@ -437,7 +439,7 @@
   }
   .app-header{min-height:44px;padding:0}
   .brand-mark{width:27px;height:27px}
-  .day-navigation{justify-content:flex-start;margin:0}
+  .day-navigation{margin:0}
   .activity-list{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
   .top-nav{margin:0;overflow:visible}
   .app-footer{display:none}

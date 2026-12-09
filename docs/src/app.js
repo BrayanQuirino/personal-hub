@@ -189,9 +189,7 @@ async function render() {
   const cards = activityCards(rows);
   const list = $('activity-list'); list.replaceChildren();
   const completedList = $('completed-activity-list'); completedList.replaceChildren();
-  list.hidden = showingDone;
-  completedList.hidden = !showingDone;
-  $('activity-done-toggle').setAttribute('aria-pressed', String(showingDone));
+  renderActivityStatus();
   activeCard = null;
   for (const cardEntry of cards) {
     const { row, key, done } = cardEntry;
@@ -318,7 +316,7 @@ async function completeFromCard(row, control, removeCard, beforeSave, showCheck 
       const replacement = $(`activity-complete-${row.activity.id}`);
       const focus = replacement && !replacement.closest('[hidden]') ? replacement :
         $(showingDone ? 'completed-activity-list' : 'activity-list').querySelector('button');
-      (focus ?? $('activity-done-toggle')).focus({ preventScroll: true });
+      (focus ?? $(showingDone ? 'activity-done-toggle' : 'activity-pending-toggle')).focus({ preventScroll: true });
     }
   } finally {
     cardExitDate = null;
@@ -425,6 +423,21 @@ async function moveActivityDay(offset) {
   $('content').scrollTop = 0;
   await render();
   if ($(offset < 0 ? 'day-prev' : 'day-next').disabled) $(offset < 0 ? 'day-next' : 'day-prev').focus();
+}
+
+function renderActivityStatus() {
+  $('activity-list').hidden = showingDone;
+  $('completed-activity-list').hidden = !showingDone;
+  $('activity-pending-toggle').setAttribute('aria-pressed', String(!showingDone));
+  $('activity-done-toggle').setAttribute('aria-pressed', String(showingDone));
+}
+
+function showActivityStatus(done) {
+  if (showingDone === done) return;
+  showingDone = done;
+  renderActivityStatus();
+  $('content').scrollTop = 0;
+  render();
 }
 
 function cancelCountIn(holdOverlay = false) {
@@ -1402,14 +1415,8 @@ document.querySelectorAll('[data-view]').forEach(node => {
 });
 $('day-prev').addEventListener('click', () => moveActivityDay(-1));
 $('day-next').addEventListener('click', () => moveActivityDay(1));
-$('activity-done-toggle').addEventListener('click', () => {
-  showingDone = !showingDone;
-  $('activity-list').hidden = showingDone;
-  $('completed-activity-list').hidden = !showingDone;
-  $('activity-done-toggle').setAttribute('aria-pressed', String(showingDone));
-  $('content').scrollTop = 0;
-  render();
-});
+$('activity-pending-toggle').addEventListener('click', () => showActivityStatus(false));
+$('activity-done-toggle').addEventListener('click', () => showActivityStatus(true));
 $('calendar-today').addEventListener('click', () => { calendarDate = dayKey(); renderCalendar(); });
 $('calendar-prev').addEventListener('click', () => moveCalendarMonth(-1));
 $('calendar-next').addEventListener('click', () => moveCalendarMonth(1));

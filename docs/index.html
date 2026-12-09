@@ -39,14 +39,19 @@
     <div class="app-content">
     <main id="content" tabindex="-1">
       <section id="today-view" aria-labelledby="today-title">
-        <div class="day-navigation" role="group" aria-label="Choose an activity day">
-          <div class="day-heading" aria-live="polite" aria-atomic="true">
-            <h1 id="today-title" class="today-title">Today</h1>
+        <div class="day-navigation">
+          <div class="day-picker" role="group" aria-label="Choose an activity day">
+            <div class="day-heading" aria-live="polite" aria-atomic="true">
+              <h1 id="today-title" class="today-title">Today</h1>
+            </div>
+            <div class="day-arrows">
+              <button type="button" id="day-prev" class="day-arrow" aria-label="Previous day"><span aria-hidden="true">‹</span></button>
+              <button type="button" id="day-next" class="day-arrow" aria-label="Next day"><span aria-hidden="true">›</span></button>
+            </div>
           </div>
-          <div class="day-arrows">
-            <button type="button" id="activity-done-toggle" class="secondary day-done" aria-pressed="false" aria-controls="completed-activity-list">Done</button>
-            <button type="button" id="day-prev" class="day-arrow" aria-label="Previous day"><span aria-hidden="true">‹</span></button>
-            <button type="button" id="day-next" class="day-arrow" aria-label="Next day"><span aria-hidden="true">›</span></button>
+          <div class="activity-status" role="group" aria-label="Activity status">
+            <button type="button" id="activity-pending-toggle" aria-pressed="true" aria-controls="activity-list">Pending</button>
+            <button type="button" id="activity-done-toggle" aria-pressed="false" aria-controls="completed-activity-list">Done</button>
           </div>
         </div>
         <div class="activity-list" id="activity-list"></div>
