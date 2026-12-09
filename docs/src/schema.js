@@ -310,6 +310,11 @@ export function validateState(input) {
     clean[marker] = input[marker];
   }
   if (input.spending !== undefined) clean.spending = validateSpending(input.spending);
+  if (input.stockAdjustmentIds !== undefined) {
+    requireValue(list(input.stockAdjustmentIds, 10000) && input.stockAdjustmentIds.every(id) &&
+      new Set(input.stockAdjustmentIds).size === input.stockAdjustmentIds.length, 'stock adjustment IDs.');
+    clean.stockAdjustmentIds = [...input.stockAdjustmentIds];
+  }
   return clean;
 }
 
