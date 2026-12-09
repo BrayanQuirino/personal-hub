@@ -264,6 +264,13 @@
           "note": "Estimated share of actual MXN 150 purchase."
         }
       ]
+    },
+    {
+      "merchant": "Gas station (unspecified)",
+      "date": "2026-12-08",
+      "totalCents": 15000,
+      "category": "Transport",
+      "lines": []
     }
   ]
 }

@@ -1,0 +1,13 @@
+{
+  "format": "personal-hub-shared-activities",
+  "version": 1,
+  "activities": [
+    {
+      "id": "chat-20261208-invoice-admin",
+      "title": "Request invoice",
+      "category": "Personal",
+      "date": "2026-12-08",
+      "minutes": 15
+    }
+  ]
+}

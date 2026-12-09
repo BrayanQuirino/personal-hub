@@ -35,3 +35,7 @@ The same GitHub Pages app works as an installable PWA on both phones. Use **Sett
 ## Shared receipt feed
 
 Chat-managed purchases are appended to `docs/data/receipts.json` (public, no sensitive data). The app fetches the feed on launch, foreground, reconnect and once per minute while visible. Each validated receipt is imported through the existing domain logic, with exact receipt-key deduplication. Existing local stock and expenses are preserved. Treat the feed as append-only: editing a published receipt changes its identity; deleting a local receipt does not delete the remote record and it may be imported again. Local edits are not uploaded. To correct a published purchase, coordinate a migration rather than changing a receipt already imported. The feed is not included in the offline shell cache.
+
+## Shared activities
+
+`docs/data/activities.json` accepts one-time activities with a stable `chat-` ID, title, category, local date and duration in minutes. Imported activities are not overwritten on subsequent syncs, preserving local completion and edits. Keep public activity titles generic; do not publish medical or other sensitive details. The feed is append-only; deleting an imported activity locally can cause it to return.
