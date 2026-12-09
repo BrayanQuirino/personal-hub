@@ -2,6 +2,7 @@ import { dayKey, periodBounds, productKey, receiptKey, saveReceipt, setStock, sp
   SPENDING_CATEGORIES, STOCK_UNITS, STOCK_GROUPS } from './domain.js';
 import { decodeReceipt, MAX_RECEIPT_BYTES, validateReceipt } from './schema.js';
 import { icon } from './activity-icons.js';
+import { inventoryImage } from './inventory-art.js';
 
 const money = new Intl.NumberFormat('en-MX', { style: 'currency', currency: 'MXN', currencyDisplay: 'narrowSymbol' });
 const percent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 1 });
@@ -11,7 +12,6 @@ const amount = cents => money.format(cents / 100);
 const options = values => values.map(value => [value, value]);
 const stockLabel = product => `${product.quantity} ${product.unit}${product.quantity !== 1 && ['unit', 'pack', 'carton', 'bottle', 'bag'].includes(product.unit) ? 's' : ''}`;
 const groupFor = product => product.group ?? stockGroup(product.name);
-const inventoryArt = { Fridge: 'meal', Pantry: 'basket', Produce: 'cook', Household: 'basket' };
 const resembles = (a, b) => a.date === b.date && a.totalCents === b.totalCents &&
   a.merchant.trim().toLowerCase().replace(/\s+/g, ' ') === b.merchant.trim().toLowerCase().replace(/\s+/g, ' ');
 
@@ -21,7 +21,6 @@ export function createSpendingView({ $, store, commit, element, button, openDial
   let undo = null;
   let stockStatus = 'in';
   let selectedGroup = '';
-  let stockPage = 0;
   const receipts = () => store.state.spending?.receipts ?? [];
   const products = () => store.state.spending?.products ?? [];
   const summary = $('spending-summary'), stock = $('spending-stock'), search = $('product-search');
@@ -218,7 +217,7 @@ export function createSpendingView({ $, store, commit, element, button, openDial
     const tile = onClick ? button('', onClick, 'stock-tile') : element('article', undefined, 'stock-tile');
     tile.dataset.group = group;
     const image = element('img', undefined, 'stock-art');
-    image.src = `./assets/activity-${inventoryArt[group]}.webp`;
+    image.src = inventoryImage(group, product ? name : '');
     image.alt = ''; image.decoding = 'async'; image.loading = 'lazy';
     const body = element('div', undefined, 'stock-tile-body');
     body.append(image, element('strong', name), element('span', detail, product ? 'stock-quantity' : 'stock-count'));
@@ -251,16 +250,16 @@ export function createSpendingView({ $, store, commit, element, button, openDial
     $('stock-back').hidden = !selectedGroup && !query;
     const groupsVisible = !query && !selectedGroup && stockStatus === 'in';
     $('stock-heading').textContent = query ? 'Search results' : selectedGroup || (groupsVisible ? 'Categories' : 'Out of stock');
-    const grid = element('div', undefined, 'stock-grid');
     if (groupsVisible) {
+      const categories = element('div', undefined, 'stock-grid');
       STOCK_GROUPS.forEach(group => {
         const count = all.filter(item => item.quantity > 0 && groupFor(item) === group).length;
-        grid.append(stockTile(group, group, `${count} ${count === 1 ? 'product' : 'products'}`, () => {
-          selectedGroup = group; stockPage = 0; renderInventory(); $('stock-back').focus();
+        categories.append(stockTile(group, group, `${count} ${count === 1 ? 'product' : 'products'}`, () => {
+          selectedGroup = group; renderInventory(); $('stock-back').focus();
         }));
       });
-      list.append(grid);
-      return;
+      list.append(categories);
+      if (inCount) list.append(element('h3', 'All in stock', 'section-label'));
     }
     const visible = all.filter(item => query ? item.name.toLowerCase().includes(query) :
       (stockStatus === 'in' ? item.quantity > 0 : item.quantity === 0) && (!selectedGroup || groupFor(item) === selectedGroup))
@@ -269,9 +268,8 @@ export function createSpendingView({ $, store, commit, element, button, openDial
       list.append(element('p', query ? 'No matching products.' : 'No products here yet.', 'muted'));
       return;
     }
-    const pageSize = 4, pages = Math.ceil(visible.length / pageSize);
-    stockPage = Math.min(stockPage, pages - 1);
-    for (const product of visible.slice(stockPage * pageSize, (stockPage + 1) * pageSize)) {
+    const grid = element('div', undefined, 'stock-grid');
+    for (const product of visible) {
       const tile = stockTile(groupFor(product), product.name, product.quantity ? stockLabel(product) : 'Out of stock', null, true);
       if (product.cycles.length) {
         const days = product.cycles.at(-1).days;
@@ -293,20 +291,6 @@ export function createSpendingView({ $, store, commit, element, button, openDial
       grid.append(tile);
     }
     list.append(grid);
-    if (pages > 1) {
-      const navigation = element('div', undefined, 'stock-pagination');
-      const turnPage = offset => {
-        stockPage += offset;
-        renderInventory();
-        (list.querySelector('.stock-finish') ?? search).focus();
-      };
-      const previous = button('Previous', () => turnPage(-1), 'text-button');
-      previous.disabled = stockPage === 0;
-      const next = button('Next', () => turnPage(1), 'text-button');
-      next.disabled = stockPage === pages - 1;
-      navigation.append(previous, element('span', `${stockPage + 1} / ${pages}`, 'muted'), next);
-      list.append(navigation);
-    }
   }
 
   function render() {
@@ -322,13 +306,13 @@ export function createSpendingView({ $, store, commit, element, button, openDial
   $('spending-overview').addEventListener('click', () => pick(false));
   $('spending-inventory').addEventListener('click', () => pick(true));
   function selectStock(status) {
-    stockStatus = status; selectedGroup = ''; stockPage = 0; search.value = '';
+    stockStatus = status; selectedGroup = ''; search.value = '';
     renderInventory();
   }
   $('stock-in').addEventListener('click', () => selectStock('in'));
   $('stock-out').addEventListener('click', () => selectStock('out'));
   $('stock-back').addEventListener('click', () => { selectStock('in'); search.focus(); });
-  search.addEventListener('input', () => { stockPage = 0; renderInventory(); });
+  search.addEventListener('input', renderInventory);
   return {
     renderSpending: render,
     countProduct,
