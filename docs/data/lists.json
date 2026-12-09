@@ -39,6 +39,22 @@
         {
           "id": "chat-grocery-salmon-20261209",
           "text": "Salmon"
+        },
+        {
+          "id": "chat-grocery-chicken-breast-20261209",
+          "text": "Boneless, skinless chicken breast (800 g–1 kg)"
+        },
+        {
+          "id": "chat-grocery-black-beans-20261209",
+          "text": "Whole black beans (2 cans, ~400 g each)"
+        },
+        {
+          "id": "chat-grocery-plain-crackers-20261209",
+          "text": "Plain crackers (1 box)"
+        },
+        {
+          "id": "chat-grocery-cucumbers-20261209",
+          "text": "Cucumbers (2)"
         }
       ]
     }
