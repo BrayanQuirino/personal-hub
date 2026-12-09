@@ -1,0 +1,38 @@
+{
+  "format": "personal-hub-stock-adjustments",
+  "version": 1,
+  "adjustments": [
+    {
+      "id": "chat-20261209-lunch-spaghetti",
+      "date": "2026-12-09",
+      "name": "Spaghetti",
+      "unit": "pack",
+      "before": 2,
+      "remaining": 1
+    },
+    {
+      "id": "chat-20261209-lunch-carrot",
+      "date": "2026-12-09",
+      "name": "Carrots",
+      "unit": "unit",
+      "before": 2,
+      "remaining": 1
+    },
+    {
+      "id": "chat-20261209-lunch-cucumber",
+      "date": "2026-12-09",
+      "name": "Cucumber",
+      "unit": "unit",
+      "before": 1,
+      "remaining": 0
+    },
+    {
+      "id": "chat-20261209-lunch-corn",
+      "date": "2026-12-09",
+      "name": "Canned Corn",
+      "unit": "unit",
+      "before": 1,
+      "remaining": 0
+    }
+  ]
+}
