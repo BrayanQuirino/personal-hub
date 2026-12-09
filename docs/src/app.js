@@ -176,12 +176,12 @@ async function render() {
   $('completed-activities-label').textContent = `Completed activities · ${completed}`;
   activeCard = null;
   if (!rows.length) list.append(element('p', 'No activities scheduled.', 'muted list-empty'));
-  for (const detail of cards) {
-    const { row, key, done } = detail;
+  for (const cardEntry of cards) {
+    const { row, key, done } = cardEntry;
     const destination = done ? completedList : list;
     const append = card => { card.dataset.cardKey = key; destination.append(card); };
-    if (detail.meal) {
-      append(renderMealCard(detail, isToday, state.timer));
+    if (cardEntry.meal) {
+      append(renderMealCard(cardEntry, isToday, state.timer));
       continue;
     }
     if (row.schedule?.protected) {
