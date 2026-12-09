@@ -353,8 +353,6 @@
 .spending-slice .spending-line>div::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--slice-color)}
 .spending-slice .muted{grid-column:2}
 .spending-slice .spending-value{font-size:12px}
-.spending-actions{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;padding-top:8px;flex-shrink:0}
-.spending-actions button{padding-inline:10px}
 .activity-card.meal-card{
   --meal-cook-fill:#803d1e;
   --meal-eat-fill:#234d72;

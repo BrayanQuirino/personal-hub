@@ -6,24 +6,40 @@ import { addBirthdays, addRoutinePlan, applyTimedRoutinePlan, birthdayDate, birt
 import { decodeBackup, emptyState, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan, validateState } from '../docs/src/schema.js';
 
 const stamp = (date, time = '12:00:00') => new Date(`${date}T${time}`).getTime();
-test('academies get two weekly hours each while respecting existing timed activities', () => {
+test('academies get one two-hour weekly block each and job search gets one hour daily', () => {
   const today = '2026-12-09';
   const state = emptyState();
   installMealRoutine(state, today);
   installMealPrep(state, today);
   saveActivity(state, { title: 'Project block', category: 'Projects', details: '', frequency: 'weekly',
     startDate: today, startTime: '16:00', minutes: 60 }, undefined, today);
-  assert.equal(installAcademyRoutine(state, today), 4);
+  assert.equal(installAcademyRoutine(state, today), 3);
   const restored = decodeBackup(encodeBackup(state));
   assert.equal(installAcademyRoutine(restored, today), 0);
   const learning = restored.activities.filter(activity => activity.category === 'Learning');
   for (const title of ['Claude Academy', 'OpenAI Academy']) {
     const sessions = learning.filter(activity => activity.title === title);
-    assert.equal(sessions.length, 2);
+    assert.equal(sessions.length, 1);
     assert.ok(sessions.every(activity => activity.schedules[0].frequency === 'weekly'));
     assert.equal(sessions.reduce((sum, activity) => sum + activity.schedules[0].minutes, 0), 120);
   }
-  assert.equal(learning[0].schedules[0].startTime, '17:30');
+  assert.notEqual(learning[0].schedules[0].startTime, '16:00');
+  const job = restored.activities.find(item => item.title === 'Look for a job');
+  assert.equal(job.schedules[0].minutes, 60);
+  assert.ok(isDue(job, today) && isDue(job, addDays(today, 1)));
+});
+test('upgrading the academy routine preserves prior occurrences and retires the old second session', () => {
+  const state = emptyState(), before = '2026-12-02', today = '2026-12-09';
+  state.academyRoutineInstalled = true;
+  for (const startDate of [before, '2026-12-04']) {
+    saveActivity(state, { title: 'Claude Academy', category: 'Learning', details: '', frequency: 'weekly',
+      startDate, startTime: '16:00', minutes: 60 }, undefined, before);
+  }
+  const [primary, secondary] = state.activities;
+  installAcademyRoutine(state, today);
+  assert.deepEqual(primary.schedules.map(schedule => schedule.minutes), [60, 120]);
+  assert.ok(isDue(secondary, '2026-12-04'));
+  assert.ok(!isDue(secondary, '2026-12-11'));
 });
 test('meal prep starts before the saved meals and only adds new occurrences from installation', () => {
   const yesterday = '2026-12-07', today = '2026-12-08';

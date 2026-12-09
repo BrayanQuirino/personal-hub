@@ -323,7 +323,6 @@ async function navigate(next) {
   view = next;
   if (next === 'today') { activityDate = dayKey(); filter = 'pending'; }
   for (const item of ['today', 'calendar', 'insights', 'lists', 'spending']) $(`${item}-view`).hidden = item !== next;
-  $('spending-actions').hidden = next !== 'spending';
   document.querySelectorAll('[data-view]').forEach(node => {
     if (node.dataset.view === next) node.setAttribute('aria-current', 'page'); else node.removeAttribute('aria-current');
   });
@@ -1121,6 +1120,9 @@ function settings() {
     try { clearAppleWeather(browserStorage); renderWeather(); refreshWeather(); settings(); }
     catch { notice('Could not clear the Apple Weather reading.', true); }
   }, 'text-button'));
+  divider(modalBody); modalBody.append(element('h3', 'Spending', 'section-label'),
+    button('Add expense', addExpense, 'text-button'), button('Import receipt', importReceipt, 'text-button'),
+    button('Count product', countProduct, 'text-button'));
   divider(modalBody); modalBody.append(element('h3', 'Your data', 'section-label'), element('p', 'Export regularly. Browser storage can be cleared by iOS, device settings or uninstalling the app. Backups include notes and any configured weather coordinates.', 'hint'));
   if (store.generation && history) modalBody.append(element('p', 'Activity history: IndexedDB', 'hint'));
   modalBody.append(button('Export JSON backup', async () => {
@@ -1308,7 +1310,7 @@ function checkForUpdate() {
   workerRegistration.update().catch(() => {});
 }
 
-const renderSpending = createSpendingView({ $, store, commit, element, button, openDialog, closeDialog,
+const { renderSpending, addExpense, importReceipt, countProduct } = createSpendingView({ $, store, commit, element, button, openDialog, closeDialog,
   modal, modalBody, field, choice, check, formError, formatDate, notice });
 const syncReceipts = createReceiptSync({ store, commit, notice });
 const navigationIcons = { today: 'today', calendar: 'calendar', insights: 'stats', lists: 'checklist', spending: 'wallet' };
@@ -1365,7 +1367,7 @@ document.addEventListener('visibilitychange', () => {
   else { lastInteraction = Date.now(); tick(); render(); applyWakeLock(); refreshWeather(); checkForUpdate(); syncReceipts(); }
 });
 
-if (!store.fault && (!store.state.weeklyRoutineInstalled || !store.state.dailyBasicsInstalled || !store.state.mealRoutineInstalled || !store.state.mealCompletionInstalled || !store.state.mealPrepInstalled || !store.state.academyRoutineInstalled)) {
+if (!store.fault && (!store.state.weeklyRoutineInstalled || !store.state.dailyBasicsInstalled || !store.state.mealRoutineInstalled || !store.state.mealCompletionInstalled || !store.state.mealPrepInstalled || !store.state.studyAndJobRoutineInstalled)) {
   let added = 0;
   if (commit(next => {
     added = installWeeklyRoutine(next) + installMealRoutine(next) + installMealPrep(next) + installAcademyRoutine(next);

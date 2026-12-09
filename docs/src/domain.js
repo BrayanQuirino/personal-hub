@@ -334,40 +334,50 @@ export function installWeeklyRoutine(state, today = dayKey()) {
 }
 
 export function installAcademyRoutine(state, today = dayKey()) {
-  if (state.academyRoutineInstalled) return 0;
+  if (state.studyAndJobRoutineInstalled) return 0;
   const plan = [
-    ['Claude Academy', 'wed', '16:00'], ['Claude Academy', 'fri', '16:00'],
-    ['OpenAI Academy', 'thu', '17:30'], ['OpenAI Academy', 'sun', '16:00']
+    ['Claude Academy', 3, 5, '16:00'],
+    ['OpenAI Academy', 4, 0, '16:00']
   ];
-  const weekdays = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
   const toMinutes = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
-  const minutes = 60;
+  const minutes = 120;
   let added = 0;
-  for (const [title, day, preferred] of plan) {
-    const weekday = weekdays.indexOf(day);
-    const first = addDays(today, (weekday - parseDay(today).getDay() + 7) % 7);
+  for (const [title, weekday, secondDay, preferred] of plan) {
+    const existing = state.activities.filter(activity => activity.title === title && activity.category === 'Learning' && !activity.archivedOn &&
+      scheduleOn(activity, today)?.frequency === 'weekly');
+    const scheduledWeekday = activity => parseDay(scheduleOn(activity, today).startDate).getDay();
+    const keep = existing.find(activity => scheduledWeekday(activity) === weekday) ?? existing[0];
+    const prior = keep && scheduleOn(keep, today);
+    const keptWeekday = keep ? scheduledWeekday(keep) : weekday;
+    const first = addDays(today, (keptWeekday - parseDay(today).getDay() + 7) % 7);
     if (!validDay(first)) continue;
-    const alreadyScheduled = state.activities.some(activity => {
-      const schedule = scheduleOn(activity, today);
-      return activity.title === title && schedule?.frequency === 'weekly' && parseDay(schedule.startDate).getDay() === weekday;
-    });
-    if (alreadyScheduled) continue;
+    if (state.academyRoutineInstalled) {
+      for (const activity of existing) {
+        if (activity !== keep && scheduledWeekday(activity) === secondDay && scheduleOn(activity, today).minutes === 60) {
+          toggleArchive(state, activity.id, today);
+        }
+      }
+    }
     const nextFour = [first, addDays(first, 7), addDays(first, 14), addDays(first, 21)].filter(validDay);
     const blocked = nextFour.flatMap(date => [date, addDays(date, -1)].flatMap((sourceDay, priorDay) =>
-      state.activities.filter(activity => isDue(activity, sourceDay))
+      state.activities.filter(activity => activity !== keep && isDue(activity, sourceDay))
         .map(activity => scheduleOn(activity, sourceDay)).filter(schedule => schedule.startTime)
         .map(schedule => {
           const start = toMinutes(schedule.startTime) - priorDay * 1440;
           return [start, start + schedule.minutes];
         })));
-    const startTime = [preferred, '16:00', '17:30', '09:15', '12:00', '20:15', '21:30'].find(time => {
+    const startTime = [prior?.startTime, preferred, '16:30', '09:00', '12:00', '15:00', '20:15'].find(time => {
+      if (!time) return false;
       const start = toMinutes(time);
       return blocked.every(([otherStart, otherEnd]) => start + minutes <= otherStart || start >= otherEnd);
     });
-    saveActivity(state, { title, category: 'Learning', details: '', frequency: 'weekly', startDate: first, minutes, startTime }, undefined, today);
-    added++;
+    saveActivity(state, { ...prior, title, category: 'Learning', details: keep?.details ?? '', frequency: 'weekly',
+      startDate: prior?.startDate ?? first, minutes, startTime }, keep?.id, today);
+    if (!keep) added++;
   }
+  added += addRoutinePlan(state, [{ day: 'daily', title: 'Look for a job', category: 'Work', minutes: 60 }], today);
   state.academyRoutineInstalled = true;
+  state.studyAndJobRoutineInstalled = true;
   return added;
 }
 

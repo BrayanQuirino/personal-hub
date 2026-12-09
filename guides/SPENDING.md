@@ -1,10 +1,10 @@
 # Spending and Inventory
 
-Open **Spending** to see recorded MXN expenses by month. **Add expense** records a total without updating stock. **Inventory → Count product** sets the amount currently on hand. Reuse the same product name and unit in subsequent imports, or change them in the receipt review to match the existing product.
+Open **Spending** to see recorded MXN expenses by month. In **Settings → Spending**, **Add expense** records a total without updating stock and **Count product** sets the amount currently on hand. Reuse the same product name and unit in subsequent imports, or change them in the receipt review to match the existing product.
 
 ## Receipt import
 
-Ask for a Personal Hub receipt JSON after sharing a photo in the chat. Save the file to Files, then choose **Spending → Import receipt**. Check the total, open any flagged items and confirm which items belong in inventory. Save once. Product names should be consistent across tickets. Each line amount is the full line cost in cents after discounts. The receipt category covers any amount left over. An optional line note flags details to check before saving.
+Ask for a Personal Hub receipt JSON after sharing a photo in the chat. Save the file to Files, then choose **Settings → Spending → Import receipt**. Check the total, open any flagged items and confirm which items belong in inventory. Save once. Product names should be consistent across tickets. Each line amount is the full line cost in cents after discounts. The receipt category covers any amount left over. An optional line note flags details to check before saving.
 
 ```json
 {

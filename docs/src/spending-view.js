@@ -321,9 +321,6 @@ export function createSpendingView({ $, store, commit, element, button, openDial
   }
   $('spending-overview').addEventListener('click', () => pick(false));
   $('spending-inventory').addEventListener('click', () => pick(true));
-  $('stock-add').addEventListener('click', countProduct);
-  $('expense-add').addEventListener('click', () => reviewReceipt({ merchant: '', date: dayKey(), totalCents: 0, category: 'Other', lines: [] }, 'Add expense'));
-  $('receipt-import').addEventListener('click', importReceipt);
   function selectStock(status) {
     stockStatus = status; selectedGroup = ''; stockPage = 0; search.value = '';
     renderInventory();
@@ -332,5 +329,10 @@ export function createSpendingView({ $, store, commit, element, button, openDial
   $('stock-out').addEventListener('click', () => selectStock('out'));
   $('stock-back').addEventListener('click', () => { selectStock('in'); search.focus(); });
   search.addEventListener('input', () => { stockPage = 0; renderInventory(); });
-  return render;
+  return {
+    renderSpending: render,
+    countProduct,
+    importReceipt,
+    addExpense: () => reviewReceipt({ merchant: '', date: dayKey(), totalCents: 0, category: 'Other', lines: [] }, 'Add expense')
+  };
 }
