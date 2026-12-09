@@ -1,5 +1,5 @@
 import { dayKey, periodBounds, productKey, receiptKey, saveReceipt, setStock, spendingSummary, stockGroup,
-  SPENDING_CATEGORIES, STOCK_UNITS, STOCK_GROUPS, initializeChecklists, saveChecklist, saveChecklistItem } from './domain.js';
+  SPENDING_CATEGORIES, STOCK_UNITS, STOCK_GROUPS } from './domain.js';
 import { decodeReceipt, MAX_RECEIPT_BYTES, validateReceipt } from './schema.js';
 import { icon } from './activity-icons.js';
 
@@ -7,7 +7,6 @@ const money = new Intl.NumberFormat('en-MX', { style: 'currency', currency: 'MXN
 const amount = cents => money.format(cents / 100);
 const options = values => values.map(value => [value, value]);
 const stockLabel = product => `${product.quantity} ${product.unit}${product.quantity !== 1 && ['unit', 'pack', 'carton', 'bottle', 'bag'].includes(product.unit) ? 's' : ''}`;
-const daysLabel = days => `${days} ${days === 1 ? 'day' : 'days'}`;
 const groupFor = product => product.group ?? stockGroup(product.name);
 const inventoryArt = { Fridge: 'meal', Pantry: 'basket', Produce: 'cook', Household: 'basket' };
 const resembles = (a, b) => a.date === b.date && a.totalCents === b.totalCents &&
@@ -179,77 +178,39 @@ export function createSpendingView({ $, store, commit, element, button, openDial
   function changeProduct(product, fields, kind) {
     return commit(next => {
       if (product && JSON.stringify(next.spending?.products.find(item => item.id === product.id)) !== JSON.stringify(product)) {
-        throw new Error('Stock changed. Reopen the product and try again.');
-      }
-      if (!product && (next.spending?.products ?? []).some(item => productKey(item.name, item.unit) === productKey(fields.name, fields.unit))) {
-        throw new Error('This product already exists. Open it from Inventory to update the count.');
+        throw new Error('Stock changed. Review the inventory and try again.');
       }
       setStock(next, fields, dayKey(), kind);
     }, kind === 'consume' ? 'Consumption recorded.' : 'Count saved.');
   }
 
-  function productDialog(product, kind = 'count') {
-    openDialog(kind === 'consume' ? `Use ${product.name}` : product?.name ?? 'Count product');
+  function countProduct() {
+    openDialog('Count product');
     const form = element('form');
-    if (product) {
-      form.append(line('On hand', `Updated ${formatDate(product.updated)}`, stockLabel(product)));
-      const cycles = product.cycles.map(cycle => cycle.days).sort((a, b) => a - b);
-      if (cycles.length) {
-        const middle = Math.floor(cycles.length / 2);
-        const typical = cycles.length % 2 ? cycles[middle] : (cycles[middle - 1] + cycles[middle]) / 2;
-        form.append(line('Last stock cycle', '', daysLabel(product.cycles.at(-1).days)));
-        if (cycles.length >= 3) form.append(line('Typical stock cycle', `${cycles.length} recorded cycles`, daysLabel(typical)));
-      }
-    }
-    const name = product ? null : field(form, 'Product name', 'text');
-    if (name) { name.required = true; name.maxLength = 100; }
-    const unit = product ? null : choice(form, 'Unit', options(STOCK_UNITS), 'unit');
-    const group = kind === 'count'
-      ? choice(form, 'Inventory category', [['', 'Automatic'], ...options(STOCK_GROUPS)], product ? groupFor(product) : selectedGroup)
-      : null;
-    const quantity = field(form, kind === 'consume' ? 'Amount used' : 'Quantity on hand', 'number', kind === 'count' ? product?.quantity : '');
-    quantity.required = true; quantity.min = kind === 'consume' ? '0.001' : '0';
-    quantity.max = kind === 'consume' ? String(product.quantity) : '1000000'; quantity.step = '0.001';
+    form.append(element('p', 'Use the existing name and unit to update a product.', 'hint'));
+    const name = field(form, 'Product name', 'text');
+    name.required = true; name.maxLength = 100;
+    const unit = choice(form, 'Unit', options(STOCK_UNITS), 'unit');
+    const group = choice(form, 'Inventory category', [['', 'Keep or assign automatically'], ...options(STOCK_GROUPS)], '');
+    const quantity = field(form, 'Quantity on hand', 'number');
+    quantity.required = true; quantity.min = '0'; quantity.max = '1000000'; quantity.step = '0.001';
     const error = formError(form);
-    const save = element('button', kind === 'consume' ? 'Save consumption' : 'Save count', 'primary wide');
+    const save = element('button', 'Save count', 'primary wide');
     save.type = 'submit'; form.append(save);
-    if (product && kind === 'count') {
-      if (product.quantity) {
-        const finish = button('', () => {
-          if (!changeProduct(product, { ...product, quantity: 0 }, 'consume')) return;
-          undo = { previous: product, saved: products().find(item => item.id === product.id) };
-          closeDialog(); renderInventory(); search.focus();
-        }, 'stock-finish');
-        finish.setAttribute('aria-label', `Used up: ${product.name}`);
-        finish.append(element('span', 'Used up'), icon('check'));
-        form.append(finish, button('Use some', () => productDialog(product, 'consume'), 'secondary wide'));
-      }
-      form.append(button('Add to shopping list', () => {
-        if (commit(next => {
-          initializeChecklists(next);
-          const listId = next.lists.find(item => /^(groceries|shopping list|lista de compras)$/i.test(item.title))?.id ??
-            saveChecklist(next, 'Groceries');
-          const list = next.lists.find(item => item.id === listId);
-          if (!list.items.some(item => !item.checked && item.text.toLowerCase() === product.name.toLowerCase())) {
-            saveChecklistItem(next, listId, { text: product.name });
-          }
-        }, 'Product added to your shopping list.')) closeDialog();
-      }, 'secondary wide'));
-    }
     form.addEventListener('submit', event => {
       event.preventDefault();
-      const value = Number(quantity.value);
-      const fields = { name: product?.name ?? name.value.trim(), unit: product?.unit ?? unit.value,
-        group: group?.value || undefined,
-        quantity: kind === 'consume' ? Math.round((product.quantity - value) * 1000) / 1000 : value };
-      if (changeProduct(product, fields, kind)) closeDialog();
+      const key = productKey(name.value, unit.value);
+      const product = products().find(item => productKey(item.name, item.unit) === key);
+      const fields = { name: name.value.trim(), unit: unit.value, group: group.value || undefined,
+        quantity: Number(quantity.value) };
+      if (changeProduct(product, fields, 'count')) closeDialog();
       else error.textContent = $('notice').textContent;
     });
     modalBody.append(form);
   }
 
   function stockTile(group, name, detail, onClick, product = false) {
-    const tile = button('', onClick, 'stock-tile');
+    const tile = onClick ? button('', onClick, 'stock-tile') : element('article', undefined, 'stock-tile');
     tile.dataset.group = group;
     const image = element('img', undefined, 'stock-art');
     image.src = `./assets/activity-${inventoryArt[group]}.webp`;
@@ -273,7 +234,7 @@ export function createSpendingView({ $, store, commit, element, button, openDial
       undo = null;
       renderInventory();
       if (restored) search.focus();
-    }, 'text-button'));
+    }, 'text-button stock-undo'));
     const query = search.value.trim().toLowerCase(), all = products();
     const inCount = all.filter(item => item.quantity > 0).length;
     $('stock-in').textContent = `In stock · ${inCount}`;
@@ -304,8 +265,25 @@ export function createSpendingView({ $, store, commit, element, button, openDial
     const pageSize = 4, pages = Math.ceil(visible.length / pageSize);
     stockPage = Math.min(stockPage, pages - 1);
     for (const product of visible.slice(stockPage * pageSize, (stockPage + 1) * pageSize)) {
-      grid.append(stockTile(groupFor(product), product.name, product.quantity ? stockLabel(product) : 'Out of stock',
-        () => productDialog(product), true));
+      const tile = stockTile(groupFor(product), product.name, product.quantity ? stockLabel(product) : 'Out of stock', null, true);
+      if (product.cycles.length) {
+        const days = product.cycles.at(-1).days;
+        tile.append(element('small', `Last cycle: ${days} ${days === 1 ? 'day' : 'days'}`, 'stock-cycle'));
+      }
+      if (product.quantity > 0) {
+        const finish = button('', () => {
+          if (!changeProduct(product, { ...product, quantity: 0 }, 'consume')) return;
+          undo = { previous: product, saved: products().find(item => item.id === product.id) };
+          renderInventory();
+          list.querySelector('.stock-undo')?.focus({ preventScroll: true });
+        }, 'stock-finish');
+        finish.setAttribute('aria-label', `Used up: ${product.name}`);
+        finish.title = 'Used up';
+        finish.append(icon('check'));
+        tile.classList.add('has-stock-action');
+        tile.append(finish);
+      }
+      grid.append(tile);
     }
     list.append(grid);
     if (pages > 1) {
@@ -313,7 +291,7 @@ export function createSpendingView({ $, store, commit, element, button, openDial
       const turnPage = offset => {
         stockPage += offset;
         renderInventory();
-        list.querySelector('.stock-tile')?.focus();
+        (list.querySelector('.stock-finish') ?? search).focus();
       };
       const previous = button('Previous', () => turnPage(-1), 'text-button');
       previous.disabled = stockPage === 0;
@@ -336,7 +314,7 @@ export function createSpendingView({ $, store, commit, element, button, openDial
   }
   $('spending-overview').addEventListener('click', () => pick(false));
   $('spending-inventory').addEventListener('click', () => pick(true));
-  $('stock-add').addEventListener('click', () => productDialog());
+  $('stock-add').addEventListener('click', countProduct);
   $('expense-add').addEventListener('click', () => reviewReceipt({ merchant: '', date: dayKey(), totalCents: 0, category: 'Other', lines: [] }, 'Add expense'));
   $('receipt-import').addEventListener('click', importReceipt);
   function selectStock(status) {
