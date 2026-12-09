@@ -227,7 +227,9 @@
 .day-navigation{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px}
 .day-heading{text-align:left;min-width:0}
 .day-heading .today-title{margin:0;font-size:clamp(19px,5vw,23px);line-height:1.1;letter-spacing:-.03em}
-.day-arrows{display:flex;flex:none}
+.day-arrows{display:flex;align-items:center;flex:none}
+.day-done{min-height:44px;margin-right:3px;padding:5px 10px}
+.day-done[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .day-arrow{display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:10px}
 .day-arrow span{display:grid;place-items:center;width:31px;height:30px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);font-size:22px;line-height:1}
 .day-arrow:active span{background:var(--surface)}
@@ -396,8 +398,6 @@
 .stock-tile.has-stock-action .stock-art{width:calc(100% - 40px)}
 .stock-finish{position:absolute;top:5px;right:5px}
 .stock-cycle{font-size:11px;line-height:1.2}
-.chart-bar:only-child{width:56px;flex:none;margin-inline:auto}
-.chart-legend span:only-child{margin-inline:auto}
 .completion-pie-card{margin-inline:0}
 .completion-pie-layout{display:grid;grid-template-columns:minmax(90px,136px) minmax(0,1fr);gap:16px;align-items:center;margin-top:12px}
 .completion-pie{width:100%;height:auto;aspect-ratio:1}

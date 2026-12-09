@@ -1,5 +1,5 @@
 import { addBirthdays, addDays, addRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, CATEGORIES, installWeeklyRoutine, installAcademyRoutine, installDailyLearning, MAX_REPEAT_DAYS, dayKey, parseDay, validDay, scheduleOn, rowsForDate, saveActivity, toggleCompletion, toggleArchive,
-  applyTimedRoutinePlan, initializeChecklists, saveChecklist, saveChecklistItem, installMealRoutine, installMealPrep, enableMealCompletion, tracksCompletion, activityCards, makeCompletion, startActivityTimer, timeAtEnd, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodBounds, periodStats, uid } from './domain.js';
+  applyTimedRoutinePlan, initializeChecklists, saveChecklist, saveChecklistItem, installMealRoutine, installMealPrep, enableMealCompletion, tracksCompletion, activityCards, makeCompletion, startActivityTimer, timeAtEnd, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats, uid } from './domain.js';
 import { MAX_BACKUP_BYTES, decodeBackup, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan } from './schema.js';
 import { INDEXED_STATE_KEY, STORAGE_KEY } from './storage.js';
 import { COMPLETIONS_CHANGED_KEY, openCompletionStorage } from './completion-storage.js';
@@ -25,7 +25,7 @@ let manageCategory = '';
 let calendarDate = dayKey();
 let activityDate = dayKey();
 let fieldCount = 0, previousFocus = null, ambientFocus = null, weatherError = '';
-let period = 'day', periodDate = dayKey().slice(0, 7), wakeStatus = 'Not active';
+let showingDone = false, wakeStatus = 'Not active';
 let workerRegistration = null, updatePending = false, lastUpdateCheck = 0, pendingWrites = 0;
 let processingTimer = false, failedTimerId = null;
 let countIn = null;
@@ -108,12 +108,12 @@ function clockTime(milliseconds) {
   return `${hours ? `${hours}:` : ''}${String(minutes).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-async function completionsFor(state, first, last = first, carryOver = false) {
+async function completionsFor(state, first, last = first, carryOver = false, includePastOneOffs = false) {
   if (!store.generation) return state.completions;
   if (!history) throw new Error('Activity history is unavailable on this device.');
-  const additional = carryOver ? state.activities.flatMap(activity => {
+  const additional = carryOver || includePastOneOffs ? state.activities.flatMap(activity => {
     const schedule = scheduleOn(activity, first);
-    return !activity.archivedOn && schedule?.frequency === 'once' && schedule.startDate < first ? [[activity.id, schedule.startDate]] : [];
+    return (!activity.archivedOn || includePastOneOffs) && schedule?.frequency === 'once' && schedule.startDate < first ? [[activity.id, schedule.startDate]] : [];
   }) : [];
   return history.read(store.generation, first, last, additional);
 }
@@ -148,10 +148,10 @@ async function render() {
   const state = store.state, renderId = ++agendaRender;
   let completions = [];
   if (view === 'today') {
-    try { completions = await completionsFor(state, activityDate, activityDate, activityDate === dayKey()); }
+    try { completions = await completionsFor(state, activityDate, activityDate, activityDate === dayKey(), showingDone); }
     catch (failure) {
       if (renderId === agendaRender) {
-        $('activity-list').replaceChildren(element('p', failure.message, 'muted list-empty'));
+        $(showingDone ? 'completed-activity-list' : 'activity-list').replaceChildren(element('p', failure.message, 'muted list-empty'));
         notice(failure.message, true);
       }
       return;
@@ -174,14 +174,25 @@ async function render() {
   $('day-prev').disabled = activityDate === '2000-01-01';
   $('day-next').disabled = activityDate === '2100-12-31';
   const rows = rowsForDate({ ...state, completions }, activityDate, isToday);
+  if (showingDone) {
+    const shown = new Set(rows.map(row => row.activity.id));
+    const byId = new Map(state.activities.map(activity => [activity.id, activity]));
+    for (const entry of completions) {
+      if (entry.date >= activityDate || dayKey(new Date(entry.completedAt)) !== activityDate || shown.has(entry.activityId)) continue;
+      const activity = byId.get(entry.activityId);
+      const schedule = activity && scheduleOn(activity, entry.date);
+      if (schedule?.frequency !== 'once') continue;
+      rows.push({ activity, schedule, date: entry.date, done: true, overdue: true });
+      shown.add(entry.activityId);
+    }
+  }
   const cards = activityCards(rows);
-  const completed = cards.filter(card => card.done).length;
   const list = $('activity-list'); list.replaceChildren();
   const completedList = $('completed-activity-list'); completedList.replaceChildren();
-  $('completed-activities').hidden = !completed;
-  $('completed-activities-label').textContent = `Completed activities · ${completed}`;
+  list.hidden = showingDone;
+  completedList.hidden = !showingDone;
+  $('activity-done-toggle').setAttribute('aria-pressed', String(showingDone));
   activeCard = null;
-  if (!rows.length) list.append(element('p', 'No activities scheduled.', 'muted list-empty'));
   for (const cardEntry of cards) {
     const { row, key, done } = cardEntry;
     const destination = done ? completedList : list;
@@ -202,7 +213,7 @@ async function render() {
     const card = element('article', undefined, `activity-card${row.done ? ' is-done' : ''}`);
     card.dataset.category = row.activity.category;
     const canStart = isToday && !row.done && Boolean(row.schedule?.minutes);
-    const completion = isToday ? completionButton(row) : null;
+    const completion = isToday || row.done ? completionButton(row) : null;
     const detail = button('', () => {
       if (completion && !row.done) completion.click();
       else activityDetails(row.activity.id, row.date);
@@ -224,6 +235,8 @@ async function render() {
     if (completion) card.append(completion);
     append(card);
   }
+  if (!list.childElementCount) list.append(element('p', rows.length ? 'No activities left for this day.' : 'No activities scheduled.', 'muted list-empty'));
+  if (!completedList.childElementCount) completedList.append(element('p', 'No completed activities for this day.', 'muted list-empty'));
   renderTimer();
   if (view === 'insights') renderInsights();
   if (view === 'lists') renderLists();
@@ -249,7 +262,7 @@ function renderActivityIllustration(row, card) {
 }
 
 async function completeFromCard(row, control, removeCard, beforeSave, showCheck = true) {
-  if (cardCompletionInProgress || activityDate !== dayKey()) return;
+  if (cardCompletionInProgress || (!row.done && activityDate !== dayKey())) return;
   const list = $('activity-list');
   const tile = control.closest('[data-card-key]');
   const departing = removeCard && !row.done && tile?.parentElement === list;
@@ -281,7 +294,7 @@ async function completeFromCard(row, control, removeCard, beforeSave, showCheck 
         target.addEventListener('animationend', finish);
       });
     }
-    if (activityDate !== date || dayKey() !== date || (beforeSave && !beforeSave())) {
+    if (activityDate !== date || (!row.done && dayKey() !== date) || (beforeSave && !beforeSave())) {
       cardExitDate = null;
       render();
       return;
@@ -303,8 +316,9 @@ async function completeFromCard(row, control, removeCard, beforeSave, showCheck 
     }
     if (view === 'today') {
       const replacement = $(`activity-complete-${row.activity.id}`);
-      const focus = replacement?.closest('details:not([open])') ? list.querySelector('button') : replacement;
-      (focus ?? $('content')).focus({ preventScroll: true });
+      const focus = replacement && !replacement.closest('[hidden]') ? replacement :
+        $(showingDone ? 'completed-activity-list' : 'activity-list').querySelector('button');
+      (focus ?? $('activity-done-toggle')).focus({ preventScroll: true });
     }
   } finally {
     cardExitDate = null;
@@ -344,7 +358,7 @@ function renderMealCard({ meal, cook, eat, completionStep, done }, isToday, time
     const active = isToday && timer?.activityId === row.activity.id && timer.occurrenceDate === row.date;
     const canPlay = isToday && cooking && !done && !row.done && !row.schedule?.protected && row.schedule?.minutes && !active;
     const cookTimerActive = !cooking && finishesMeal && timer?.activityId === cook.activity.id && timer.occurrenceDate === cook.date;
-    const completion = isToday && !canPlay && tracksCompletion(row) ? completionButton(row, 'meal-control', finishesMeal,
+    const completion = (isToday || row.done) && !canPlay && tracksCompletion(row) ? completionButton(row, 'meal-control', finishesMeal,
       !row.done && (active || cookTimerActive) ? () => stopTimer(timer.id) : undefined) : null;
     const detail = button('', () => {
       if (canPlay) completeFromCard(row, detail, finishesMeal, undefined, false);
@@ -372,7 +386,7 @@ function renderMealCard({ meal, cook, eat, completionStep, done }, isToday, time
 function renderProtectedActivity(row, isToday) {
   const card = element('article', undefined, `activity-card activity-protected${row.done ? ' is-done' : ''}`);
   card.dataset.category = row.activity.category;
-  const completion = isToday && tracksCompletion(row) ? completionButton(row) : null;
+  const completion = (isToday || row.done) && tracksCompletion(row) ? completionButton(row) : null;
   const detail = button('', () => {
     if (completion && !row.done) completion.click();
     else activityDetails(row.activity.id, row.date);
@@ -391,7 +405,7 @@ function renderProtectedActivity(row, isToday) {
 async function navigate(next) {
   cancelCountIn();
   view = next;
-  if (next === 'today') activityDate = dayKey();
+  if (next === 'today') { activityDate = dayKey(); showingDone = false; }
   for (const item of ['today', 'calendar', 'insights', 'lists', 'spending']) $(`${item}-view`).hidden = item !== next;
   document.querySelectorAll('[data-view]').forEach(node => {
     if (node.dataset.view === next) node.setAttribute('aria-current', 'page'); else node.removeAttribute('aria-current');
@@ -881,75 +895,30 @@ function tick() {
 
 async function renderInsights() {
   const parent = $('insights-content'); parent.replaceChildren();
-  const controls = element('div', undefined, period === 'day' ? '' : 'form-grid'); parent.append(controls);
-  const periodInput = choice(controls, 'View', [['day', 'Today'], ['month', 'Monthly'], ['year', 'Yearly']], period);
-  let selection;
-  if (period === 'month') {
-    selection = field(controls, 'Month', 'month', periodDate); selection.min = '2000-01'; selection.max = dayKey().slice(0, 7);
-  } else if (period === 'year') {
-    selection = field(controls, 'Year', 'number', periodDate.slice(0, 4)); selection.min = 2000; selection.max = new Date().getFullYear(); selection.step = 1;
-  }
-  periodInput.addEventListener('change', () => { period = periodInput.value; renderInsights(); });
-  selection?.addEventListener('change', () => {
-    if (!selection.value || !selection.reportValidity()) return;
-    const selected = period === 'month' ? selection.value : `${Number(selection.value)}-01`;
-    if (!validDay(`${selected}-01`)) return;
-    periodDate = selected; renderInsights();
-  });
-  const result = element('section');
+  const result = element('div');
   result.append(element('p', 'Reading activity history…', 'hint'));
   parent.append(result);
-  const state = store.state, selectedPeriod = period, today = dayKey();
-  const selectedDate = selectedPeriod === 'day' ? today : `${periodDate}-01`;
-  const { start, end } = periodBounds(selectedPeriod, selectedDate, today);
+  const state = store.state, today = dayKey(), year = today.slice(0, 4);
   let completions;
-  try { completions = start <= end ? await completionsFor(state, start, end) : []; }
+  try { completions = await completionsFor(state, `${year}-01-01`, today); }
   catch (failure) { result.replaceChildren(element('p', failure.message, 'hint')); return; }
   if (!result.isConnected) return;
   result.replaceChildren();
-  const stats = periodStats({ ...state, completions }, selectedPeriod, selectedDate, today);
-  const metrics = element('div', undefined, 'metric-grid');
-  for (const [value, label] of [[`${stats.done}/${stats.due}`, 'activities done'], [String(Math.round(stats.minutes)), 'minutes focused'], [stats.due ? `${Math.round(stats.done / stats.due * 100)}%` : '—', 'completion']]) {
-    const item = element('div', undefined, 'metric'); item.append(element('strong', value), element('span', label)); metrics.append(item);
+  const activityState = { ...state, completions };
+  for (const [period, title] of [['day', 'Today'], ['month', 'This month'], ['year', 'This year']]) {
+    categoryPie(result, periodStats(activityState, period, today, today), title);
   }
-  result.append(metrics);
-  chart(result, 'Activities completed', stats.buckets, 'done');
-  categoryPie(result, stats);
-  chart(result, 'Focus time', stats.buckets, 'minutes');
-  result.append(element('p', 'Totals include planned occurrences through today. Overdue one-off activities belong to their original date. Focus time is split at local midnight and appears after you save a session.', 'hint'));
 }
 
-function chart(parent, title, buckets, key) {
-  const figure = element('figure', undefined, 'chart-card'); figure.style.marginLeft = '0'; figure.style.marginRight = '0';
-  figure.append(element('h3', title));
-  const recordedMax = Math.max(0, ...buckets.map(bucket => bucket[key]));
-  const max = buckets.length === 1 && key === 'done' ? Math.max(recordedMax, buckets[0].due) : recordedMax;
-  if (recordedMax === 0) figure.append(element('p', 'No recorded activity in this period yet.', 'chart-empty'));
-  else {
-    const plot = element('div', undefined, 'chart'); plot.setAttribute('role', 'img');
-    plot.setAttribute('aria-label', `${title}. ${buckets.map(bucket => `${bucket.label}: ${Math.round(bucket[key])}`).join(', ')}.`);
-    for (const bucket of buckets) {
-      const bar = element('div', undefined, 'chart-bar'), fill = element('span');
-      bar.title = `${bucket.label}: ${Math.round(bucket[key])}${key === 'minutes' ? ' min' : ''}`;
-      fill.style.height = `${bucket[key] / max * 100}%`; bar.append(fill); plot.append(bar);
-    }
-    const legend = element('div', undefined, 'chart-legend'); legend.setAttribute('aria-hidden', 'true');
-    if (buckets.length === 1) legend.append(element('span', 'Today'));
-    else legend.append(element('span', buckets[0].label), element('span', buckets[Math.floor(buckets.length / 2)].label), element('span', buckets.at(-1).label));
-    figure.append(plot, legend);
-  }
-  parent.append(figure);
-}
-
-function categoryPie(parent, stats) {
+function categoryPie(parent, stats, title) {
   const figure = element('figure', undefined, 'chart-card completion-pie-card');
-  figure.append(element('h3', 'Completion by category'));
+  figure.append(element('h2', title));
   parent.append(figure);
   if (!stats.due) {
     figure.append(element('p', 'No planned activities in this period.', 'chart-empty'));
     return;
   }
-  figure.append(element('p', 'Share of all planned activities', 'hint'));
+  figure.append(element('p', `${stats.done} of ${stats.due} activities complete`, 'hint'));
   const layout = element('div', undefined, 'completion-pie-layout');
   const namespace = 'http://www.w3.org/2000/svg';
   const pie = document.createElementNS(namespace, 'svg');
@@ -1433,6 +1402,14 @@ document.querySelectorAll('[data-view]').forEach(node => {
 });
 $('day-prev').addEventListener('click', () => moveActivityDay(-1));
 $('day-next').addEventListener('click', () => moveActivityDay(1));
+$('activity-done-toggle').addEventListener('click', () => {
+  showingDone = !showingDone;
+  $('activity-list').hidden = showingDone;
+  $('completed-activity-list').hidden = !showingDone;
+  $('activity-done-toggle').setAttribute('aria-pressed', String(showingDone));
+  $('content').scrollTop = 0;
+  render();
+});
 $('calendar-today').addEventListener('click', () => { calendarDate = dayKey(); renderCalendar(); });
 $('calendar-prev').addEventListener('click', () => moveCalendarMonth(-1));
 $('calendar-next').addEventListener('click', () => moveCalendarMonth(1));

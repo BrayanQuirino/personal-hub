@@ -44,15 +44,13 @@
             <h1 id="today-title" class="today-title">Today</h1>
           </div>
           <div class="day-arrows">
+            <button type="button" id="activity-done-toggle" class="secondary day-done" aria-pressed="false" aria-controls="completed-activity-list">Done</button>
             <button type="button" id="day-prev" class="day-arrow" aria-label="Previous day"><span aria-hidden="true">‹</span></button>
             <button type="button" id="day-next" class="day-arrow" aria-label="Next day"><span aria-hidden="true">›</span></button>
           </div>
         </div>
         <div class="activity-list" id="activity-list"></div>
-        <details id="completed-activities" hidden>
-          <summary id="completed-activities-label">Completed activities</summary>
-          <div class="activity-list" id="completed-activity-list"></div>
-        </details>
+        <div class="activity-list" id="completed-activity-list" aria-label="Completed activities" hidden></div>
       </section>
       <section id="calendar-view" class="calendar-view" aria-labelledby="calendar-title" hidden>
         <div class="calendar-heading"><h1 id="calendar-title" class="today-title">Calendar</h1><button type="button" id="calendar-birthdays" class="secondary">Birthdays</button></div>
