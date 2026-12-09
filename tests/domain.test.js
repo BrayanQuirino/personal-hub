@@ -2,10 +2,45 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addBirthdays, addRoutinePlan, applyTimedRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, dayKey, addDays, installMealRoutine, installWeeklyRoutine, startActivityTimer, timeAtEnd, validDay, saveActivity, isDue, rowsForDate, toggleCompletion,
-  toggleArchive, createTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats, enableMealCompletion, tracksCompletion } from '../docs/src/domain.js';
+  toggleArchive, createTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats, enableMealCompletion, installMealPrep, tracksCompletion } from '../docs/src/domain.js';
 import { decodeBackup, emptyState, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan, validateState } from '../docs/src/schema.js';
 
 const stamp = (date, time = '12:00:00') => new Date(`${date}T${time}`).getTime();
+test('meal prep starts before the saved meals and only adds new occurrences from installation', () => {
+  const yesterday = '2026-12-07', today = '2026-12-08';
+  const state = emptyState();
+  installMealRoutine(state, yesterday);
+  const dinner = state.activities.find(item => item.title === 'Dinner');
+  saveActivity(state, { ...dinner, ...dinner.schedules[0], startTime: '20:00' }, dinner.id, today);
+  assert.equal(installMealPrep(state, today), 2);
+  const restored = decodeBackup(encodeBackup(state));
+  assert.equal(installMealPrep(restored, today), 0);
+  const prep = date => rowsForDate(restored, date).filter(row => /^Cook /.test(row.activity.title));
+  assert.equal(prep(yesterday).length, 0);
+  assert.deepEqual(prep(today).map(row => [row.activity.title, row.schedule.startTime, row.schedule.minutes]),
+    [['Cook breakfast', '10:30', 25], ['Cook dinner', '19:30', 25]]);
+  assert.equal(prep(addDays(today, 1)).length, 2);
+  startActivityTimer(restored, prep(today)[0].activity.id, today, today, stamp(today));
+  assert.equal(restored.timer.targetMs, 25 * 60000);
+});
+
+test('daily chart categories split completed and planned activities within today', () => {
+  const today = '2026-12-08', yesterday = '2026-12-07';
+  const { state, activity } = fixture('daily', yesterday);
+  installMealRoutine(state, yesterday);
+  enableMealCompletion(state, yesterday);
+  const dinner = state.activities.find(item => item.title === 'Dinner');
+  toggleCompletion(state, activity.id, yesterday, stamp(yesterday));
+  toggleCompletion(state, dinner.id, today, stamp(today));
+  const stats = periodStats(state, 'day', today, today);
+  assert.equal(stats.buckets.length, 1);
+  assert.equal(stats.done, 1);
+  assert.equal(stats.due, 5);
+  assert.deepEqual(stats.categories.filter(entry => entry.due), [
+    { category: 'Learning', due: 1, done: 0 }, { category: 'Home', due: 4, done: 1 }
+  ]);
+});
+
 test('installed meals can be completed without starting a timer or changing past totals', () => {
   const yesterday = '2026-12-07';
   const today = '2026-12-08';

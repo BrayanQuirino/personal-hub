@@ -348,8 +348,27 @@ export function installMealRoutine(state, today = dayKey()) {
 
 export function timeAtEnd(startTime, minutes) {
   const [hours, mins] = startTime.split(':').map(Number);
-  const end = (hours * 60 + mins + minutes) % 1440;
+  const end = ((hours * 60 + mins + minutes) % 1440 + 1440) % 1440;
   return `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`;
+}
+
+export function installMealPrep(state, today = dayKey()) {
+  if (state.mealPrepInstalled) return 0;
+  let added = 0;
+  const minutes = 25;
+  for (const [meal, defaultTime] of [['Breakfast', '11:00'], ['Dinner', '19:00']]) {
+    const title = `Cook ${meal.toLowerCase()}`;
+    const home = state.activities.filter(activity => activity.category === 'Home');
+    if (home.some(activity => activity.title.toLowerCase() === title.toLowerCase())) continue;
+    const mealActivity = home.find(activity => activity.title.toLowerCase() === meal.toLowerCase() && isDue(activity, today));
+    const mealTime = mealActivity && scheduleOn(mealActivity, today)?.startTime;
+    const startTime = timeAtEnd(mealTime ?? defaultTime, -(minutes + 5));
+    saveActivity(state, { title, category: 'Home', details: '', frequency: 'daily', startDate: today,
+      startTime, minutes }, undefined, today);
+    added++;
+  }
+  state.mealPrepInstalled = true;
+  return added;
 }
 
 export function enableMealCompletion(state, today = dayKey()) {
@@ -469,6 +488,7 @@ export function finishTimer(state, now = Date.now()) {
 }
 
 export function periodBounds(period, selectedDate, today = dayKey()) {
+  if (period === 'day') return { start: selectedDate, end: selectedDate <= today ? selectedDate : today };
   const [year, month] = selectedDate.split('-').map(Number);
   const start = period === 'year' ? `${year}-01-01` : `${year}-${String(month).padStart(2, '0')}-01`;
   const last = dayKey(new Date(year, period === 'year' ? 12 : month, 0, 12));
@@ -479,15 +499,24 @@ export function periodBounds(period, selectedDate, today = dayKey()) {
 export function periodStats(state, period, selectedDate, today = dayKey()) {
   const [year, month] = selectedDate.split('-').map(Number);
   const { start, end } = periodBounds(period, selectedDate, today);
-  const buckets = Array.from({ length: period === 'year' ? 12 : new Date(year, month, 0).getDate() }, (_, index) =>
-    ({ label: period === 'year' ? new Date(year, index, 1).toLocaleString('en', { month: 'short' }) : String(index + 1),
-      due: 0, done: 0, minutes: 0 }));
+  const bucketCount = period === 'day' ? 1 : period === 'year' ? 12 : new Date(year, month, 0).getDate();
+  const buckets = Array.from({ length: bucketCount }, (_, index) =>
+    ({ label: period === 'day' ? String(Number(start.slice(8))) : period === 'year'
+      ? new Date(year, index, 1).toLocaleString('en', { month: 'short' }) : String(index + 1), due: 0, done: 0, minutes: 0 }));
+  const bucketIndex = date => period === 'day' ? 0 : Number(period === 'year' ? date.slice(5, 7) : date.slice(8)) - 1;
+  const categories = CATEGORIES.map(category => ({ category, due: 0, done: 0 }));
+  const categoryStats = new Map(categories.map(item => [item.category, item]));
   let due = 0, done = 0;
   const completionIndex = new Map(state.completions.map(item => [`${item.activityId}/${item.date}`, item]));
   for (let date = start; date <= end; date = addDays(date, 1)) {
     const rows = rowsForDate(state, date, false, completionIndex).filter(tracksCompletion);
     const completedCount = rows.filter(row => row.done).length;
-    const index = period === 'year' ? Number(date.slice(5, 7)) - 1 : Number(date.slice(8)) - 1;
+    const index = bucketIndex(date);
+    for (const row of rows) {
+      const item = categoryStats.get(row.activity.category);
+      item.due++;
+      if (row.done) item.done++;
+    }
     buckets[index].due += rows.length;
     buckets[index].done += completedCount;
     due += rows.length;
@@ -495,8 +524,7 @@ export function periodStats(state, period, selectedDate, today = dayKey()) {
   }
   const sessions = state.sessions.filter(session => session.date >= start && session.date <= end);
   for (const session of sessions) {
-    const index = period === 'year' ? Number(session.date.slice(5, 7)) - 1 : Number(session.date.slice(8)) - 1;
-    buckets[index].minutes += session.durationMs / 60000;
+    buckets[bucketIndex(session.date)].minutes += session.durationMs / 60000;
   }
-  return { start, end, due, done, minutes: sessions.reduce((sum, item) => sum + item.durationMs / 60000, 0), buckets };
+  return { start, end, due, done, minutes: sessions.reduce((sum, item) => sum + item.durationMs / 60000, 0), buckets, categories };
 }

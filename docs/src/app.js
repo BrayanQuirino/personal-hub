@@ -1,5 +1,5 @@
 import { addBirthdays, addDays, addRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, CATEGORIES, installWeeklyRoutine, MAX_REPEAT_DAYS, dayKey, parseDay, validDay, scheduleOn, rowsForDate, saveActivity, toggleCompletion, toggleArchive,
-  applyTimedRoutinePlan, initializeChecklists, saveChecklist, saveChecklistItem, installMealRoutine, enableMealCompletion, tracksCompletion, makeCompletion, startActivityTimer, timeAtEnd, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodBounds, periodStats, uid } from './domain.js';
+  applyTimedRoutinePlan, initializeChecklists, saveChecklist, saveChecklistItem, installMealRoutine, installMealPrep, enableMealCompletion, tracksCompletion, makeCompletion, startActivityTimer, timeAtEnd, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodBounds, periodStats, uid } from './domain.js';
 import { MAX_BACKUP_BYTES, decodeBackup, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan } from './schema.js';
 import { INDEXED_STATE_KEY, STORAGE_KEY } from './storage.js';
 import { COMPLETIONS_CHANGED_KEY, openCompletionStorage } from './completion-storage.js';
@@ -23,7 +23,7 @@ let manageCategory = '';
 let calendarDate = dayKey();
 let activityDate = dayKey();
 let fieldCount = 0, previousFocus = null, ambientFocus = null, weatherError = '';
-let period = 'month', periodDate = dayKey().slice(0, 7), wakeStatus = 'Not active';
+let period = 'day', periodDate = dayKey().slice(0, 7), wakeStatus = 'Not active';
 let workerRegistration = null, updatePending = false, lastUpdateCheck = 0, pendingWrites = 0;
 let processingTimer = false, failedTimerId = null;
 let countIn = null;
@@ -743,16 +743,16 @@ function tick() {
 
 async function renderInsights() {
   const parent = $('insights-content'); parent.replaceChildren();
-  const controls = element('div', undefined, 'form-grid'); parent.append(controls);
-  const periodInput = choice(controls, 'View', [['month', 'Monthly'], ['year', 'Yearly']], period);
+  const controls = element('div', undefined, period === 'day' ? '' : 'form-grid'); parent.append(controls);
+  const periodInput = choice(controls, 'View', [['day', 'Today'], ['month', 'Monthly'], ['year', 'Yearly']], period);
   let selection;
   if (period === 'month') {
     selection = field(controls, 'Month', 'month', periodDate); selection.min = '2000-01'; selection.max = dayKey().slice(0, 7);
-  } else {
+  } else if (period === 'year') {
     selection = field(controls, 'Year', 'number', periodDate.slice(0, 4)); selection.min = 2000; selection.max = new Date().getFullYear(); selection.step = 1;
   }
   periodInput.addEventListener('change', () => { period = periodInput.value; renderInsights(); });
-  selection.addEventListener('change', () => {
+  selection?.addEventListener('change', () => {
     if (!selection.value || !selection.reportValidity()) return;
     const selected = period === 'month' ? selection.value : `${Number(selection.value)}-01`;
     if (!validDay(`${selected}-01`)) return;
@@ -761,7 +761,8 @@ async function renderInsights() {
   const result = element('section');
   result.append(element('p', 'Reading activity history…', 'hint'));
   parent.append(result);
-  const state = store.state, selectedPeriod = period, selectedDate = `${periodDate}-01`, today = dayKey();
+  const state = store.state, selectedPeriod = period, today = dayKey();
+  const selectedDate = selectedPeriod === 'day' ? today : `${periodDate}-01`;
   const { start, end } = periodBounds(selectedPeriod, selectedDate, today);
   let completions;
   try { completions = start <= end ? await completionsFor(state, start, end) : []; }
@@ -774,39 +775,73 @@ async function renderInsights() {
     const item = element('div', undefined, 'metric'); item.append(element('strong', value), element('span', label)); metrics.append(item);
   }
   result.append(metrics);
-  chart(result, 'Activities completed', stats.buckets, 'done', selectedPeriod);
-  chart(result, 'Focus time', stats.buckets, 'minutes', selectedPeriod);
+  chart(result, 'Activities completed', stats.buckets, 'done');
+  categoryPie(result, stats);
+  chart(result, 'Focus time', stats.buckets, 'minutes');
   result.append(element('p', 'Totals include planned occurrences through today. Overdue one-off activities belong to their original date. Focus time is split at local midnight and appears after you save a session.', 'hint'));
 }
 
-function chart(parent, title, buckets, key, selectedPeriod) {
+function chart(parent, title, buckets, key) {
   const figure = element('figure', undefined, 'chart-card'); figure.style.marginLeft = '0'; figure.style.marginRight = '0';
   figure.append(element('h3', title));
-  const max = Math.max(0, ...buckets.map(bucket => bucket[key]));
-  if (max === 0) figure.append(element('p', 'No recorded activity in this period yet.', 'chart-empty'));
+  const recordedMax = Math.max(0, ...buckets.map(bucket => bucket[key]));
+  const max = buckets.length === 1 && key === 'done' ? Math.max(recordedMax, buckets[0].due) : recordedMax;
+  if (recordedMax === 0) figure.append(element('p', 'No recorded activity in this period yet.', 'chart-empty'));
   else {
     const plot = element('div', undefined, 'chart'); plot.setAttribute('role', 'img');
-    plot.setAttribute('aria-label', `${title}. ${buckets.map(bucket => `${bucket.label}: ${Math.round(bucket[key])}`).join(', ')}. Full values are available in the data table.`);
+    plot.setAttribute('aria-label', `${title}. ${buckets.map(bucket => `${bucket.label}: ${Math.round(bucket[key])}`).join(', ')}.`);
     for (const bucket of buckets) {
       const bar = element('div', undefined, 'chart-bar'), fill = element('span');
       bar.title = `${bucket.label}: ${Math.round(bucket[key])}${key === 'minutes' ? ' min' : ''}`;
       fill.style.height = `${bucket[key] / max * 100}%`; bar.append(fill); plot.append(bar);
     }
     const legend = element('div', undefined, 'chart-legend'); legend.setAttribute('aria-hidden', 'true');
-    legend.append(element('span', buckets[0].label), element('span', buckets[Math.floor(buckets.length / 2)].label), element('span', buckets.at(-1).label));
+    if (buckets.length === 1) legend.append(element('span', 'Today'));
+    else legend.append(element('span', buckets[0].label), element('span', buckets[Math.floor(buckets.length / 2)].label), element('span', buckets.at(-1).label));
     figure.append(plot, legend);
   }
-  const disclosure = element('details'), summary = element('summary', 'View data table'), table = element('table');
-  const caption = element('caption', title, 'sr-only'); table.append(caption);
-  const head = element('thead'), row = element('tr');
-  for (const label of [selectedPeriod === 'year' ? 'Month' : 'Day', key === 'minutes' ? 'Minutes' : 'Done', 'Planned']) {
-    const cell = element('th', label); cell.scope = 'col'; row.append(cell);
+  parent.append(figure);
+}
+
+function categoryPie(parent, stats) {
+  const figure = element('figure', undefined, 'chart-card completion-pie-card');
+  figure.append(element('h3', 'Completion by category'));
+  parent.append(figure);
+  if (!stats.due) {
+    figure.append(element('p', 'No planned activities in this period.', 'chart-empty'));
+    return;
   }
-  head.append(row); table.append(head); const body = element('tbody');
-  for (const bucket of buckets) {
-    const item = element('tr'); item.append(element('td', bucket.label), element('td', key === 'minutes' ? bucket.minutes.toFixed(1) : bucket.done), element('td', bucket.due)); body.append(item);
+  figure.append(element('p', 'Share of all planned activities', 'hint'));
+  const layout = element('div', undefined, 'completion-pie-layout');
+  const namespace = 'http://www.w3.org/2000/svg';
+  const pie = document.createElementNS(namespace, 'svg');
+  pie.setAttribute('viewBox', '0 0 100 100');
+  pie.setAttribute('class', 'completion-pie');
+  pie.setAttribute('aria-hidden', 'true');
+  const legend = element('ul', undefined, 'completion-pie-legend');
+  const slices = [...stats.categories.filter(item => item.due), { category: 'Remaining', done: stats.due - stats.done }];
+  const percentage = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 1 });
+  let offset = 0;
+  for (const { category, done, due } of slices) {
+    const share = done / stats.due;
+    if (share > 0) {
+      const slice = document.createElementNS(namespace, 'circle');
+      for (const [name, value] of Object.entries({ cx: 50, cy: 50, r: 25, pathLength: 100,
+        'stroke-dasharray': `${share * 100} 100`, 'stroke-dashoffset': -offset, transform: 'rotate(-90 50 50)' })) {
+        slice.setAttribute(name, value);
+      }
+      slice.dataset.category = category;
+      pie.append(slice);
+      offset += share * 100;
+    }
+    const item = element('li');
+    item.dataset.category = category;
+    item.append(element('span', due ? `${category} · ${done}/${due}` : category),
+      element('strong', percentage.format(share)));
+    legend.append(item);
   }
-  table.append(body); disclosure.append(summary, table); figure.append(disclosure); parent.append(figure);
+  layout.append(pie, legend);
+  figure.append(layout);
 }
 
 function renderLists() {
@@ -1063,6 +1098,7 @@ function settings() {
       if (store.state.dailyBasicsInstalled) data.dailyBasicsInstalled = true;
       if (store.state.mealRoutineInstalled) data.mealRoutineInstalled = true;
       if (data.mealRoutineInstalled) enableMealCompletion(data);
+      if (data.mealRoutineInstalled) installMealPrep(data);
       // Importing a file must not silently grant location sharing or audio/screen permissions.
       data.settings.weather = null; data.settings.weatherDisabled = true; data.settings.keepAwake = false; data.settings.sound = false;
       if (store.generation && !history) throw new Error('Activity history is unavailable on this device.');
@@ -1261,10 +1297,10 @@ document.addEventListener('visibilitychange', () => {
   else { lastInteraction = Date.now(); tick(); render(); applyWakeLock(); refreshWeather(); checkForUpdate(); }
 });
 
-if (!store.fault && (!store.state.weeklyRoutineInstalled || !store.state.dailyBasicsInstalled || !store.state.mealRoutineInstalled || !store.state.mealCompletionInstalled)) {
+if (!store.fault && (!store.state.weeklyRoutineInstalled || !store.state.dailyBasicsInstalled || !store.state.mealRoutineInstalled || !store.state.mealCompletionInstalled || !store.state.mealPrepInstalled)) {
   let added = 0;
   if (commit(next => {
-    added = installWeeklyRoutine(next) + installMealRoutine(next);
+    added = installWeeklyRoutine(next) + installMealRoutine(next) + installMealPrep(next);
     enableMealCompletion(next);
   }, '') && added) {
     notice('Your routine is ready.');

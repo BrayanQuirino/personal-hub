@@ -357,6 +357,17 @@
 .spending-product>button.secondary{padding:8px 10px;white-space:nowrap}
 .spending-actions{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;padding-top:8px;flex-shrink:0}
 .spending-actions button{padding-inline:10px}
+.chart-bar:only-child{width:56px;flex:none;margin-inline:auto}
+.chart-legend span:only-child{margin-inline:auto}
+.completion-pie-card{margin-inline:0}
+.completion-pie-layout{display:grid;grid-template-columns:minmax(90px,136px) minmax(0,1fr);gap:16px;align-items:center;margin-top:12px}
+.completion-pie{width:100%;height:auto;aspect-ratio:1}
+.completion-pie circle{fill:none;stroke:var(--activity-tone,var(--muted));stroke-width:50;stroke-linecap:butt}
+.completion-pie-legend{list-style:none;padding:0;margin:0;font-size:13px}
+.completion-pie-legend li{display:grid;grid-template-columns:8px minmax(0,1fr) auto;gap:6px;align-items:center;padding:4px 0}
+.completion-pie-legend li::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--activity-tone,var(--muted))}
+.completion-pie-legend strong{font-variant-numeric:tabular-nums}
+.completion-pie-layout [data-category="Remaining"]{--activity-tone:#6b7280}
 #modal-content form:has(.spending-line)>.wide+.wide{margin-top:8px}
 #ambient-countdown{font-family:var(--numbers)}
 @media (max-width:600px) and (orientation:portrait){
