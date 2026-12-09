@@ -30,6 +30,7 @@ let workerRegistration = null, updatePending = false, lastUpdateCheck = 0, pendi
 let processingTimer = false, failedTimerId = null;
 let countIn = null;
 let activeCard = null, ambientHandoffTimeout = null;
+let ambientProgressRender = 0;
 let cardCompletionInProgress = false;
 let cardExitDate = null;
 const openLists = new Set();
@@ -174,11 +175,7 @@ async function render() {
   $('day-next').disabled = activityDate === '2100-12-31';
   const rows = rowsForDate({ ...state, completions }, activityDate, isToday);
   const cards = activityCards(rows);
-  const tracked = cards.filter(card => card.tracked.length);
-  const completed = tracked.filter(card => card.done).length;
-  const percent = tracked.length ? Math.round(completed / tracked.length * 100) : 0;
-  $('done-count').textContent = completed; $('total-count').textContent = ` of ${tracked.length}`;
-  $('daily-progress').value = percent;
+  const completed = cards.filter(card => card.done).length;
   const list = $('activity-list'); list.replaceChildren();
   const completedList = $('completed-activity-list'); completedList.replaceChildren();
   $('completed-activities').hidden = !completed;
@@ -232,6 +229,7 @@ async function render() {
   if (view === 'lists') renderLists();
   if (view === 'spending') renderSpending();
   if (view === 'calendar') renderCalendar();
+  if (!$('ambient').hidden) renderAmbientProgress();
   renderWeather();
   content.scrollTop = scrollTop;
 }
@@ -335,18 +333,19 @@ function completionButton(row, className = 'activity-complete', removeCard = tru
   return toggle;
 }
 
-function renderMealCard({ meal, cook, eat, tracked }, isToday, timer) {
+function renderMealCard({ meal, cook, eat, completionStep, done }, isToday, timer) {
   const card = element('article', undefined, 'activity-card meal-card');
   card.dataset.meal = meal.toLowerCase();
   card.setAttribute('aria-label', meal);
   const steps = element('div', undefined, 'meal-steps');
   for (const [row, cooking] of [[cook, true], [eat, false]]) {
-    const finishesMeal = tracked.every(step => step === row || step.done);
+    const finishesMeal = completionStep === row;
     const step = element('div', undefined, cooking ? 'meal-step meal-cook' : 'meal-step meal-eat');
     const active = isToday && timer?.activityId === row.activity.id && timer.occurrenceDate === row.date;
-    const canPlay = isToday && cooking && !row.done && !row.schedule?.protected && row.schedule?.minutes && !active;
+    const canPlay = isToday && cooking && !done && !row.done && !row.schedule?.protected && row.schedule?.minutes && !active;
+    const cookTimerActive = !cooking && finishesMeal && timer?.activityId === cook.activity.id && timer.occurrenceDate === cook.date;
     const completion = isToday && !canPlay && tracksCompletion(row) ? completionButton(row, 'meal-control', finishesMeal,
-      active ? () => stopTimer(timer.id) : undefined) : null;
+      !row.done && (active || cookTimerActive) ? () => stopTimer(timer.id) : undefined) : null;
     const detail = button('', () => {
       if (canPlay) completeFromCard(row, detail, finishesMeal, undefined, false);
       else if (completion && !row.done) completion.click();
@@ -1356,6 +1355,24 @@ function updateAmbientClock() {
   $('ambient-date').textContent = now.toLocaleDateString('en', { weekday: 'long', month: 'short', day: 'numeric' });
   $('ambient-time').textContent = now.toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit', hour12: false });
 }
+async function renderAmbientProgress() {
+  const request = ++ambientProgressRender;
+  const state = store.state, today = dayKey();
+  try {
+    const completions = await completionsFor(state, today, today, true);
+    if (request !== ambientProgressRender || state !== store.state || $('ambient').hidden) return;
+    const cards = activityCards(rowsForDate({ ...state, completions }, today, true)).filter(card => card.completionStep);
+    const completed = cards.filter(card => card.done).length;
+    $('done-count').textContent = completed;
+    $('total-count').textContent = ` of ${cards.length} done`;
+    $('daily-progress').value = cards.length ? completed / cards.length * 100 : 0;
+  } catch {
+    if (request !== ambientProgressRender || $('ambient').hidden) return;
+    $('done-count').textContent = '—';
+    $('total-count').textContent = '';
+    $('daily-progress').value = 0;
+  }
+}
 function clearAmbientHandoff() {
   clearTimeout(ambientHandoffTimeout);
   ambientHandoffTimeout = null;
@@ -1367,7 +1384,7 @@ function enterAmbient(fromCountIn = false) {
   ambientFocus = document.activeElement;
   document.documentElement.classList.add('ambient-open');
   $('ambient').hidden = false; $('shell').inert = true; $('shell').setAttribute('aria-hidden', 'true');
-  updateAmbientClock(); renderWeather(); $('ambient-dismiss').focus({ preventScroll: true }); refreshWeather();
+  updateAmbientClock(); renderAmbientProgress(); renderWeather(); $('ambient-dismiss').focus({ preventScroll: true }); refreshWeather();
   if (fromCountIn && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     ambientHandoffTimeout = setTimeout(clearAmbientHandoff, 500);
   } else clearAmbientHandoff();

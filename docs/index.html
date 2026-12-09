@@ -39,20 +39,14 @@
     <div class="app-content">
     <main id="content" tabindex="-1">
       <section id="today-view" aria-labelledby="today-title">
-        <div class="today-toolbar">
-          <div class="day-navigation" role="group" aria-label="Choose an activity day">
-            <div class="day-heading" aria-live="polite" aria-atomic="true">
-              <h1 id="today-title" class="today-title">Today</h1>
-            </div>
-            <div class="day-arrows">
-              <button type="button" id="day-prev" class="day-arrow" aria-label="Previous day"><span aria-hidden="true">‹</span></button>
-              <button type="button" id="day-next" class="day-arrow" aria-label="Next day"><span aria-hidden="true">›</span></button>
-            </div>
+        <div class="day-navigation" role="group" aria-label="Choose an activity day">
+          <div class="day-heading" aria-live="polite" aria-atomic="true">
+            <h1 id="today-title" class="today-title">Today</h1>
           </div>
-          <section class="progress-card" aria-label="Progress for the selected day">
-            <div class="progress-summary"><span>Day progress</span><p class="progress-number"><strong id="done-count">0</strong><span id="total-count"> of 0</span> done</p></div>
-            <progress id="daily-progress" aria-label="Activities complete" max="100" value="0"></progress>
-          </section>
+          <div class="day-arrows">
+            <button type="button" id="day-prev" class="day-arrow" aria-label="Previous day"><span aria-hidden="true">‹</span></button>
+            <button type="button" id="day-next" class="day-arrow" aria-label="Next day"><span aria-hidden="true">›</span></button>
+          </div>
         </div>
         <div class="activity-list" id="activity-list"></div>
         <details id="completed-activities" hidden>
@@ -123,7 +117,7 @@
   </div>
   <dialog id="modal" aria-labelledby="modal-title"><div class="modal-header"><h2 id="modal-title"></h2><button type="button" id="modal-close" class="icon-button" aria-label="Close dialog">×</button></div><div id="modal-content"></div></dialog>
   <section id="ambient" class="ambient" hidden aria-label="Ambient display">
-    <span class="ambient-readout">
+    <div class="ambient-readout">
       <span class="ambient-clock">
         <span id="ambient-date" class="ambient-date"></span>
         <span id="ambient-time" class="ambient-time"></span>
@@ -137,7 +131,11 @@
         <span id="ambient-weather" class="ambient-weather"></span>
         <span id="ambient-weather-time" class="hint" role="status"></span>
       </span>
-    </span>
+      <section class="ambient-progress" aria-label="Today's activity progress">
+        <div class="progress-summary"><span>Day progress</span><span><strong id="done-count">—</strong><span id="total-count"></span></span></div>
+        <progress id="daily-progress" aria-label="Activities complete" max="100" value="0"></progress>
+      </section>
+    </div>
     <button type="button" id="ambient-dismiss" class="ambient-dismiss" aria-label="Return to Today"></button>
   </section>
   <dialog id="activity-alarm" class="activity-alarm" aria-labelledby="alarm-title" aria-describedby="alarm-status">

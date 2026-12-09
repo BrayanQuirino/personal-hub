@@ -420,10 +420,10 @@ export function activityCards(rows) {
     if (pair && seen.has(pair)) continue;
     if (pair) seen.add(pair);
     const steps = pair ? [pair.cook, pair.eat] : [row];
-    const tracked = steps.filter(tracksCompletion);
-    cards.push({ ...pair, row, steps, tracked, category: row.activity.category,
+    const completionStep = pair && tracksCompletion(pair.eat) ? pair.eat : steps.find(tracksCompletion);
+    cards.push({ ...pair, row, steps, completionStep, category: row.activity.category,
       key: `${row.date}/${pair?.cook.activity.id ?? row.activity.id}`,
-      done: tracked.length > 0 && tracked.every(step => step.done) });
+      done: Boolean(completionStep?.done) });
   }
   return cards;
 }
@@ -449,7 +449,7 @@ export function dueActivityAlarms(activities, now) {
       if (attempt < 0) continue;
       alarms.push({
         key: `${date}/${activity.id}/${schedule.startTime}`,
-        ids: card.tracked.map(step => step.activity.id), title: card.meal ?? activity.title, date, startsAt, attempt, nextAt: attempts[attempt + 1] ?? null
+        completionId: card.completionStep?.activity.id, title: card.meal ?? activity.title, date, startsAt, attempt, nextAt: attempts[attempt + 1] ?? null
       });
     }
   }
@@ -613,7 +613,7 @@ export function periodStats(state, period, selectedDate, today = dayKey()) {
   let due = 0, done = 0;
   const completionIndex = new Map(state.completions.map(item => [`${item.activityId}/${item.date}`, item]));
   for (let date = start; date <= end; date = addDays(date, 1)) {
-    const cards = activityCards(rowsForDate(state, date, false, completionIndex)).filter(card => card.tracked.length);
+    const cards = activityCards(rowsForDate(state, date, false, completionIndex)).filter(card => card.completionStep);
     const completedCount = cards.filter(card => card.done).length;
     const index = bucketIndex(date);
     for (const card of cards) {

@@ -136,7 +136,7 @@ test('installed meals can be completed without starting a timer or changing past
   assert.equal(rowsForDate(restored, yesterday).filter(row => row.schedule.protected && tracksCompletion(row)).length, 0);
   const lunch = meals.find(row => row.activity.title === 'Lunch');
   toggleCompletion(restored, lunch.activity.id, today, stamp(today));
-  assert.equal(periodStats(restored, 'month', today.slice(0, 7), today).done, 0);
+  assert.equal(periodStats(restored, 'month', today.slice(0, 7), today).done, 1);
   const cook = rowsForDate(restored, today).find(row => row.activity.title === 'Cook');
   toggleCompletion(restored, cook.activity.id, today, stamp(today));
   assert.equal(periodStats(restored, 'month', today.slice(0, 7), today).done, 1);
