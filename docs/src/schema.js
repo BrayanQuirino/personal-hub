@@ -257,6 +257,7 @@ export function validateState(input) {
   const settings = input.settings;
   requireValue(object(settings) && Number.isInteger(settings.idleMinutes) && number(settings.idleMinutes, 0, 60) &&
     typeof settings.keepAwake === 'boolean' && typeof settings.sound === 'boolean' &&
+    (settings.alarmSound === undefined || typeof settings.alarmSound === 'boolean') &&
     text(settings.timerShortcut, 100, true) && text(settings.reminderShortcut, 100, true), 'settings.');
   let weather = null;
   if (settings.weather !== null) {
@@ -267,6 +268,7 @@ export function validateState(input) {
   const clean = { app: 'personal-hub', version: 1, revision: input.revision, activities, completions, sessions, notes, timer,
     settings: { idleMinutes: settings.idleMinutes, keepAwake: settings.keepAwake, sound: settings.sound,
       timerShortcut: settings.timerShortcut.trim(), reminderShortcut: settings.reminderShortcut.trim(), weather } };
+  if (settings.alarmSound !== undefined) clean.settings.alarmSound = settings.alarmSound;
   if (input.lists !== undefined) {
     requireValue(list(input.lists, 100), 'checklists.');
     clean.lists = input.lists.map(checklist => {

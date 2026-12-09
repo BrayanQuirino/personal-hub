@@ -96,3 +96,10 @@ Mientras exista una lectura de Apple, Hub le da prioridad y deja de consultar Op
 El modo ambiental muestra por defecto el clima de Ciudad de México. La consulta usa coordenadas fijas y no solicita acceso a tu ubicación. Open-Meteo recibe esas coordenadas y la IP. En **Settings** puedes apagar el clima o elegir otra ubicación. Una lectura de Apple importada en los últimos 30 minutos tiene prioridad.
 
 La app consulta solo mientras está visible, conserva la última observación y muestra su fecha. Al apagar el clima se cancela la consulta pendiente y se elimina su caché. No hay garantía de datos nuevos sin conexión.
+## Activity alarms
+
+Activity alarms appear while Personal Hub is visible, including its ambient display. A timed activity gets three alerts at 15, 10 and 5 minutes before its local start time. **Postpone** closes the alert until the next scheduled reminder. **Stop** turns off the remaining reminders for that occurrence. The final alert expires at the activity start time.
+
+For audio, open **Settings → Activity alarms**, turn on **Play sound for activity alarms**, and save. After a fresh launch, tap the app once to allow Safari to play audio. Hub uses the ambient audio session to follow the iPhone's Ring/Silent switch. Browsers without that audio session show the same visual alerts quietly.
+
+The in-app ambient display needs to stay visible for scheduled alarms. Once iOS locks the device or suspends the app, Hub cannot wake the phone or deliver a native alarm.

@@ -427,6 +427,35 @@ export function timeAtEnd(startTime, minutes) {
   return `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`;
 }
 
+const ALARM_LEAD_MINUTES = [15, 10, 5];
+
+export function dueActivityAlarms(activities, now) {
+  const today = dayKey(now);
+  const dates = [today, addDays(today, 1)].filter(validDay);
+  const time = now.getTime();
+  const alarms = [];
+  for (const date of dates) {
+    for (const activity of activities) {
+      const schedule = scheduleOn(activity, date);
+      if (!schedule?.startTime || !isDue(activity, date)) continue;
+      const scheduled = new Date(`${date}T${schedule.startTime}:00`);
+      // A wall-clock time skipped by a daylight-saving transition has no real occurrence.
+      if (scheduled.getHours() !== Number(schedule.startTime.slice(0, 2)) ||
+          scheduled.getMinutes() !== Number(schedule.startTime.slice(3))) continue;
+      const startsAt = scheduled.getTime();
+      if (time >= startsAt) continue;
+      const attempts = ALARM_LEAD_MINUTES.map(minutes => startsAt - minutes * 60000);
+      const attempt = attempts.findLastIndex(at => at <= time);
+      if (attempt < 0) continue;
+      alarms.push({
+        key: `${date}/${activity.id}/${schedule.startTime}`,
+        id: activity.id, title: activity.title, date, startsAt, attempt, nextAt: attempts[attempt + 1] ?? null
+      });
+    }
+  }
+  return alarms.sort((a, b) => a.startsAt - b.startsAt || a.title.localeCompare(b.title));
+}
+
 export function installMealPrep(state, today = dayKey()) {
   if (state.mealPrepInstalled) return 0;
   let added = 0;

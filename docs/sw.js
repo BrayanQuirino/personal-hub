@@ -1,9 +1,10 @@
 /* Change VERSION whenever any shell file changes. Never cache personal data or weather requests. */
 const PREFIX = `personal-hub-shell:${new URL(self.registration.scope).pathname}:`;
-const VERSION = `${PREFIX}v33`;
+const VERSION = `${PREFIX}v34`;
 const FILES = [
   './', './index.html', './styles.css', './manifest.webmanifest',
   './src/app.js', './src/domain.js', './src/schema.js', './src/storage.js', './src/completion-storage.js',
+  './src/activity-alarms.js',
   './src/platform.js', './src/weather.js', './src/activity-icons.js', './src/spending-view.js', './src/receipt-sync.js', './src/inventory-art.js',
   ...['apple.png', 'avocado.png', 'banana.png', 'beans.png', 'carrot.png', 'cookie.png', 'cracker.png', 'cucumber.png',
     'curry.png', 'fish.png', 'jar.png', 'kimchi.png', 'lettuce.png', 'milk.png', 'noodles.png', 'oil.png', 'pet.png',

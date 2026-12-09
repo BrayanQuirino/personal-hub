@@ -2,10 +2,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addBirthdays, addRoutinePlan, applyTimedRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, dayKey, addDays, installMealRoutine, installWeeklyRoutine, startActivityTimer, timeAtEnd, validDay, saveActivity, isDue, rowsForDate, toggleCompletion,
-  toggleArchive, createTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats, enableMealCompletion, installMealPrep, installAcademyRoutine, installDailyLearning, tracksCompletion } from '../docs/src/domain.js';
+  toggleArchive, createTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats, enableMealCompletion, installMealPrep, installAcademyRoutine, installDailyLearning, dueActivityAlarms, tracksCompletion } from '../docs/src/domain.js';
 import { decodeBackup, emptyState, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan, validateState } from '../docs/src/schema.js';
 
 const stamp = (date, time = '12:00:00') => new Date(`${date}T${time}`).getTime();
+test('activity alarms offer two postponements and stop at the scheduled time', () => {
+  const date = '2026-12-09';
+  const state = emptyState();
+  installMealRoutine(state, date);
+  installMealPrep(state, date);
+  const alarmsAt = time => dueActivityAlarms(state.activities, new Date(`${date}T${time}:00`));
+  assert.deepEqual(alarmsAt('10:14'), []);
+  for (const [index, time] of ['10:15', '10:20', '10:25'].entries()) {
+    const [alarm] = alarmsAt(time);
+    assert.equal(alarm.title, 'Cook breakfast');
+    assert.equal(alarm.attempt, index);
+    assert.equal(alarm.nextAt, index === 2 ? null : stamp(date, index === 0 ? '10:20:00' : '10:25:00'));
+  }
+  assert.equal(alarmsAt('10:30').length, 0);
+});
+
+test('early-morning alarms can begin the previous evening', () => {
+  const state = emptyState(), date = '2026-12-09';
+  saveActivity(state, { title: 'Early activity', category: 'Personal', details: '', frequency: 'once',
+    startDate: '2026-12-10', startTime: '00:05', minutes: 15 }, undefined, date);
+  const [alarm] = dueActivityAlarms(state.activities, new Date(`${date}T23:50:00`));
+  assert.equal(alarm.date, '2026-12-10');
+  assert.equal(alarm.attempt, 0);
+});
 test('switching to Japanese keeps the schedule and history and adds one daily audiobook block', () => {
   const before = '2026-12-08', today = '2026-12-09';
   const state = emptyState();

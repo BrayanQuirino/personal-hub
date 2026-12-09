@@ -3,7 +3,8 @@ import { addBirthdays, addDays, addRoutinePlan, birthdayDate, birthdayMessages, 
 import { MAX_BACKUP_BYTES, decodeBackup, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan } from './schema.js';
 import { INDEXED_STATE_KEY, STORAGE_KEY } from './storage.js';
 import { COMPLETIONS_CHANGED_KEY, openCompletionStorage } from './completion-storage.js';
-import { enableAudio, audioReady, playChime, setKeepAwake, shortcutURL, downloadText, getApproximateLocation } from './platform.js';
+import { enableAudio, audioReady, playChime, setKeepAwake, shortcutURL, downloadText, getApproximateLocation, useSilentAwareAudio } from './platform.js';
+import { createActivityAlarms } from './activity-alarms.js';
 import { clearAppleWeather, createWeatherClient, DEFAULT_WEATHER_LOCATION, readAppleWeather, saveAppleWeather, weatherDescription } from './weather.js';
 import { activityArt, icon } from './activity-icons.js';
 import { createSpendingView } from './spending-view.js';
@@ -118,6 +119,7 @@ async function setActivityCompleted(row, checked) {
     const generation = store.generation;
     await history.change(generation, makeCompletion(row.activity, row.date), checked);
     if (store.generation !== generation) throw new Error('Your data was restored in another window. Try the change again.');
+    activityAlarms.invalidate();
     try { browserStorage.setItem(COMPLETIONS_CHANGED_KEY, uid()); } catch { /* Other tabs can reload from IndexedDB. */ }
     await render();
     notice(checked ? 'Activity completed.' : 'Activity marked pending.');
@@ -775,7 +777,7 @@ function renderTimer() {
 }
 
 function tick() {
-  if (updatePending && !document.hidden && !modal.open && !pendingWrites && $('ambient').hidden &&
+  if (updatePending && !document.hidden && !modal.open && !activityAlarms.isOpen && !pendingWrites && $('ambient').hidden &&
       $('activity-count-in').hidden && !store.fault) {
     updatePending = false;
     window.location.reload();
@@ -797,8 +799,9 @@ function tick() {
     processingTimer = false;
   }
   renderTimer();
+  activityAlarms.tick();
   if (!$('ambient').hidden) updateAmbientClock();
-  if (!document.hidden && !modal.open && $('ambient').hidden && store.state.settings.idleMinutes > 0 &&
+  if (!document.hidden && !modal.open && !activityAlarms.isOpen && $('ambient').hidden && store.state.settings.idleMinutes > 0 &&
     Date.now() - lastInteraction >= store.state.settings.idleMinutes * 60000) enterAmbient();
 }
 
@@ -1064,6 +1067,22 @@ function settings() {
     try { await enableAudio(); sound.checked = true; audioFeedback.textContent = 'Sound is ready. Save settings to keep it enabled.'; }
     catch (error) { audioFeedback.textContent = error.message; }
   }), audioFeedback, element('p', `Keep awake: ${wakeStatus}. Native timers are recommended for alarms while locked.`, 'hint'));
+  divider(form); form.append(element('h3', 'Activity alarms', 'section-label'));
+  const alarmSound = check(form, 'Play sound for activity alarms', config.alarmSound ?? false);
+  const alarmFeedback = element('p', 'Timed activities alert 15, 10 and 5 minutes before they start while Hub is visible. Sound follows Silent Mode on supported devices.', 'hint');
+  alarmFeedback.setAttribute('role', 'status');
+  alarmSound.addEventListener('change', async () => {
+    if (!alarmSound.checked) return;
+    try {
+      if (!useSilentAwareAudio()) throw new Error('This browser supports visual activity alarms only.');
+      await enableAudio(false);
+      alarmFeedback.textContent = 'Alarm sound is ready. Save settings to keep it enabled.';
+    } catch (failure) {
+      alarmSound.checked = false;
+      alarmFeedback.textContent = failure.message;
+    }
+  });
+  form.append(alarmFeedback);
   divider(form); form.append(element('h3', 'Apple Shortcuts', 'section-label'));
   const nativeTimer = field(form, 'Timer shortcut name (optional)', 'text', config.timerShortcut); nativeTimer.maxLength = 100;
   const nativeReminder = field(form, 'Reminder shortcut name (optional)', 'text', config.reminderShortcut); nativeReminder.maxLength = 100;
@@ -1102,7 +1121,7 @@ function settings() {
     if (!commit(next => {
       if (JSON.stringify(next.settings) !== JSON.stringify(config)) throw new Error('Settings changed in another window. Reopen Settings before saving.');
       next.settings = { idleMinutes: Number(ambientDelay.value), keepAwake: keepAwake.checked,
-      sound: sound.checked, timerShortcut: nativeTimer.value.trim(), reminderShortcut: nativeReminder.value.trim(),
+      sound: sound.checked, alarmSound: alarmSound.checked, timerShortcut: nativeTimer.value.trim(), reminderShortcut: nativeReminder.value.trim(),
       weather: nextWeather, weatherDisabled: !weatherEnabled.checked }; })) {
       error.textContent = $('notice').textContent; return;
     }
@@ -1166,7 +1185,7 @@ function settings() {
       installAcademyRoutine(data);
       installDailyLearning(data);
       // Importing a file must not silently grant location sharing or audio/screen permissions.
-      data.settings.weather = null; data.settings.weatherDisabled = true; data.settings.keepAwake = false; data.settings.sound = false;
+      data.settings.weather = null; data.settings.weatherDisabled = true; data.settings.keepAwake = false; data.settings.sound = false; data.settings.alarmSound = false;
       if (store.generation && !history) throw new Error('Activity history is unavailable on this device.');
       if (history) {
         const generation = await history.stage(data.completions);
@@ -1310,6 +1329,11 @@ function checkForUpdate() {
 const { renderSpending, addExpense, importReceipt, countProduct } = createSpendingView({ $, store, commit, element, button, openDialog, closeDialog,
   modal, modalBody, field, choice, check, formError, formatDate, notice });
 const syncReceipts = createReceiptSync({ store, commit, notice });
+const activityAlarms = createActivityAlarms({ $, store, readCompletions: completionsFor, storage: browserStorage,
+  canOpen: () => !modal.open && !countIn });
+document.addEventListener('click', () => {
+  if (store.state.settings.alarmSound && !audioReady() && useSilentAwareAudio()) enableAudio(false).catch(() => {});
+}, { capture: true });
 const navigationIcons = { today: 'today', calendar: 'calendar', insights: 'stats', lists: 'checklist', spending: 'wallet' };
 document.querySelectorAll('[data-view]').forEach(node => {
   node.prepend(icon(navigationIcons[node.dataset.view]));
@@ -1345,7 +1369,7 @@ $('timer-discard').addEventListener('click', () => {
 });
 for (const name of ['pointerdown', 'keydown', 'scroll']) document.addEventListener(name, () => { lastInteraction = Date.now(); }, { passive: true, capture: true });
 window.addEventListener('storage', event => {
-  if (event.key === COMPLETIONS_CHANGED_KEY) { render(); return; }
+  if (event.key === COMPLETIONS_CHANGED_KEY) { activityAlarms.invalidate(); render(); return; }
   if (event.key !== (store.generation || history ? INDEXED_STATE_KEY : STORAGE_KEY) && event.key !== null) return;
   const oldWeather = JSON.stringify(store.state.settings.weather);
   store.reload();
@@ -1357,8 +1381,8 @@ window.addEventListener('hashchange', openPreparedRoutine);
 window.addEventListener('offline', () => { render(); renderWeather(); });
 window.addEventListener('pageshow', () => { tick(); refreshWeather(); checkForUpdate(); syncReceipts(); });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) cancelCountIn();
-  else { lastInteraction = Date.now(); tick(); render(); applyWakeLock(); refreshWeather(); checkForUpdate(); syncReceipts(); }
+  if (document.hidden) { cancelCountIn(); activityAlarms.pauseSound(); }
+  else { activityAlarms.invalidate(); lastInteraction = Date.now(); tick(); render(); applyWakeLock(); refreshWeather(); checkForUpdate(); syncReceipts(); }
 });
 
 if (!store.fault && (!store.state.weeklyRoutineInstalled || !store.state.dailyBasicsInstalled || !store.state.mealRoutineInstalled || !store.state.mealCompletionInstalled || !store.state.mealPrepInstalled || !store.state.studyAndJobRoutineInstalled || !store.state.dailyLearningInstalled)) {

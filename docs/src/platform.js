@@ -1,18 +1,18 @@
 let audio = null;
 let wakeLock = null;
 
-export async function enableAudio() {
+export async function enableAudio(preview = true) {
   const Audio = window.AudioContext || window.webkitAudioContext;
   if (!Audio) throw new Error('Sound is unavailable in this browser. Use a native timer.');
   audio ??= new Audio();
   await audio.resume();
   if (audio.state !== 'running') throw new Error('Tap Enable sound again, or use a native timer.');
-  playChime();
+  if (preview) playChime();
 }
 
 export function audioReady() { return audio?.state === 'running'; }
 
-export function playChime() {
+export function playChime(destination = audio?.destination) {
   if (!audioReady() || document.hidden) return false;
   [0, 0.22, 0.44].forEach((delay, index) => {
     const oscillator = audio.createOscillator(), gain = audio.createGain();
@@ -21,10 +21,37 @@ export function playChime() {
     gain.gain.setValueAtTime(0, start);
     gain.gain.linearRampToValueAtTime(0.15, start + 0.025);
     gain.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
-    oscillator.connect(gain); gain.connect(audio.destination);
+    oscillator.connect(gain); gain.connect(destination);
     oscillator.start(start); oscillator.stop(start + 0.2);
   });
   return true;
+}
+
+export function useSilentAwareAudio() {
+  try {
+    if (!navigator.audioSession) return false;
+    navigator.audioSession.type = 'ambient';
+    return navigator.audioSession.type === 'ambient';
+  } catch { return false; }
+}
+
+export function playActivityAlarm() {
+  if (!audioReady() || document.hidden || !useSilentAwareAudio()) return () => {};
+  const output = audio.createGain();
+  output.connect(audio.destination);
+  const pulse = () => playChime(output);
+  let playing = true;
+  function stop() {
+    if (!playing) return;
+    playing = false;
+    clearInterval(interval);
+    clearTimeout(expiration);
+    output.disconnect();
+  }
+  pulse();
+  const interval = setInterval(pulse, 2200);
+  const expiration = setTimeout(stop, 14000);
+  return stop;
 }
 
 export async function setKeepAwake(enabled, onRelease = () => {}) {

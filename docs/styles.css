@@ -389,6 +389,23 @@
 .completion-pie-layout [data-category="Remaining"]{--activity-tone:#6b7280}
 #modal-content form:has(.spending-line)>.wide+.wide{margin-top:8px}
 #ambient-countdown{font-family:var(--numbers)}
+.activity-alarm{
+  position:fixed;inset:0;margin:0;width:100%;height:100%;height:100dvh;max-width:none;max-height:none;
+  border:0;border-radius:0;padding:0;text-align:center;
+  background:linear-gradient(#0b1729a6,#0c101be0),#151e31 url('./assets/ambient-lake.webp') center / cover no-repeat;
+}
+.activity-alarm::backdrop{background:#10141e}
+.alarm-screen{
+  display:grid;grid-template-rows:minmax(min-content,1fr) auto;gap:16px;min-height:100%;
+  max-width:520px;margin:auto;padding:max(24px,env(safe-area-inset-top)) 24px max(24px,env(safe-area-inset-bottom));
+}
+.alarm-readout{align-self:center}
+.alarm-readout>p:first-child{color:var(--accent);letter-spacing:.16em;font-size:12px;font-weight:700}
+#alarm-start{font:500 clamp(52px,18vw,92px)/1.15 var(--numbers);font-variant-numeric:tabular-nums;margin:10px 0}
+#alarm-title{font-size:clamp(24px,7vw,40px);overflow-wrap:anywhere}
+#alarm-status{color:var(--muted);margin-top:8px}
+.alarm-actions{display:grid;gap:12px}
+.alarm-actions button{min-height:56px;border-radius:32px;font-size:17px}
 @media (max-width:600px) and (orientation:portrait){
   .app-header{padding-top:0}
 }

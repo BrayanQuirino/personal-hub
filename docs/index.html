@@ -135,6 +135,20 @@
     </span>
     <button type="button" id="ambient-dismiss" class="ambient-dismiss" aria-label="Return to Today"></button>
   </section>
+  <dialog id="activity-alarm" class="activity-alarm" aria-labelledby="alarm-title" aria-describedby="alarm-status">
+    <div class="alarm-screen">
+      <div class="alarm-readout">
+        <p>UP NEXT</p>
+        <p id="alarm-start"></p>
+        <h2 id="alarm-title"></h2>
+        <p id="alarm-status" role="status"></p>
+      </div>
+      <div class="alarm-actions">
+        <button type="button" id="alarm-postpone" class="primary">Postpone</button>
+        <button type="button" id="alarm-stop" class="secondary">Stop</button>
+      </div>
+    </div>
+  </dialog>
   <noscript><p class="noscript">Personal Hub needs JavaScript. Enable it in Safari settings and reload.</p></noscript>
 </body>
 </html>
