@@ -540,6 +540,62 @@
           "note": "Existing stock; actual purchase date and price unknown. Approximate value of remaining quantity, not a new purchase."
         }
       ]
+    },
+    {
+      "merchant": "Walmart",
+      "date": "2026-12-10",
+      "totalCents": 78100,
+      "category": "Groceries",
+      "lines": [
+        {
+          "name": "Espinaca baby Vegetalistos 125 g",
+          "quantity": 1,
+          "unit": "bag",
+          "cents": 4000,
+          "category": "Groceries",
+          "stock": false
+        },
+        {
+          "name": "Galletas Crackets sabor mantequilla 417 g",
+          "quantity": 1,
+          "unit": "pack",
+          "cents": 5400,
+          "category": "Groceries",
+          "stock": false
+        },
+        {
+          "name": "Salmón Marketside Premium con piel, congelado 500 g",
+          "quantity": 1,
+          "unit": "pack",
+          "cents": 22500,
+          "category": "Groceries",
+          "stock": false
+        },
+        {
+          "name": "Pan integral Oroweat 12 granos y semillas 680 g",
+          "quantity": 1,
+          "unit": "pack",
+          "cents": 9300,
+          "category": "Groceries",
+          "stock": false
+        },
+        {
+          "name": "Nature's Heart Super Trail Mix 900 g",
+          "quantity": 1,
+          "unit": "bottle",
+          "cents": 29000,
+          "category": "Groceries",
+          "stock": false
+        },
+        {
+          "name": "Envío a domicilio",
+          "quantity": 1,
+          "unit": "unit",
+          "cents": 7900,
+          "category": "Groceries",
+          "stock": false
+        }
+      ]
     }
   ]
 }
