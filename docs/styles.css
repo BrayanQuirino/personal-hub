@@ -157,9 +157,9 @@
 .ambient-progress{display:grid;gap:5px;width:min(100%,320px);padding:8px 12px;border-radius:12px;background:#101b2db0}
 .ambient-progress .progress-summary{color:#f9faff}
 .ambient-progress strong{color:var(--accent);font-family:var(--numbers)}
-.ambient-progress progress{display:block;width:100%;height:5px;border:0;border-radius:5px;overflow:hidden;accent-color:var(--accent);background:#57647e}
-.ambient-progress progress::-webkit-progress-bar{background:#57647e}
-.ambient-progress progress::-webkit-progress-value{background:var(--accent)}
+.ambient-progress progress,.insights-daily-progress progress{display:block;width:100%;height:5px;border:0;border-radius:5px;overflow:hidden;accent-color:var(--accent);background:#57647e}
+.ambient-progress progress::-webkit-progress-bar,.insights-daily-progress progress::-webkit-progress-bar{background:#57647e}
+.ambient-progress progress::-webkit-progress-value,.insights-daily-progress progress::-webkit-progress-value{background:var(--accent)}
 .ambient-timer{color:var(--activity-tone);width:min(100%,400px);padding:16px;gap:6px;font-size:17px;font-weight:600}
 #ambient-activity{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 #ambient-countdown{font:500 clamp(42px,13vw,82px)/1 ui-monospace,monospace;font-variant-numeric:tabular-nums}
@@ -258,7 +258,7 @@
 .progress-card progress{height:5px;background:#354761}
 .progress-card progress::-webkit-progress-bar{background:#354761}
 .activity-list,.stock-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:3px 2px}
-.activity-card,.stock-tile{
+.activity-card{
   --tile-ink:#fff;
   --tile-button:#11172863;
   --tile-pad:11px;
@@ -401,17 +401,26 @@
 .meal-step-copy{min-width:0;display:grid;gap:2px;line-height:1.15;overflow-wrap:anywhere}
 .meal-step-copy strong{font-size:clamp(11px,3.6vw,16px)}
 .meal-step-copy span{font-size:11px;font-variant-numeric:tabular-nums}
-.stock-tile{position:relative;display:grid;grid-template-rows:minmax(min-content,1fr);aspect-ratio:1;align-self:start;width:100%;min-width:0;min-height:min-content;padding:0;border-radius:16px;text-align:left;background:#24496b;color:#fff}
-.stock-tile-body{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(44px,1fr) auto auto;gap:3px;min-width:0;padding:8px;overflow-wrap:anywhere}
+.stock-tile{
+  --tile-ink:#fff;--tile-button:#11172863;--tile-target:44px;
+  display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:6px;
+  width:100%;min-width:0;padding:8px;border:1px solid #ffffff19;border-radius:16px;
+  text-align:left;background:#24496b;color:var(--tile-ink);
+}
+.stock-tile-media{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;align-items:start}
+.stock-tile-media.has-stock-action{grid-template-columns:minmax(0,1fr) auto}
+.stock-tile-description{display:flex;flex-direction:column;gap:3px;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.stock-tile .stock-toggle{position:static}
 .stock-tile[data-group="Pantry"]{background:#694322}
 .stock-tile[data-group="Produce"]{background:#18543c}
 .stock-tile[data-group="Household"]{background:#503674}
-.stock-art{width:100%;height:100%;min-height:0;object-fit:contain}
+.stock-art{display:block;width:100%;min-width:0;height:clamp(52px,17vw,88px);object-fit:contain}
 .stock-tile strong{font-size:clamp(13px,3.7vw,15px);line-height:1.2}
 .stock-count{font-size:12px}
 .stock-quantity{font:700 clamp(14px,3vw,19px)/1.15 var(--numbers);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.stock-tile.has-stock-action .stock-art{width:calc(100% - 40px)}
 .stock-cycle{font-size:11px;line-height:1.2}
+.insights-daily-progress{display:grid;gap:5px;padding:5px 0 6px}
+.insights-daily-progress h2{font-size:15px;color:var(--text)}
 .chart-card{margin-inline:0;padding:14px clamp(10px,3vw,16px)}
 .insight-horizontal{--label-width:clamp(75px,27vw,143px);margin-top:8px}
 .insight-label-axis,.insight-x-title{color:var(--muted);font-size:12px;font-weight:600}

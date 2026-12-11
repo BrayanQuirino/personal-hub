@@ -958,13 +958,15 @@ async function renderInsights(focusMonthButton) {
   const result = element('div');
   const activityState = { ...state, completions, timeCompletions };
   const daily = periodStats(activityState, 'day', today, today);
-  const todayChart = element('figure', undefined, 'chart-card');
-  todayChart.append(element('h2', 'Today'));
-  horizontalBars(todayChart, [
-    { label: 'Completed', value: daily.done, text: String(daily.done) },
-    { label: 'Remaining', value: daily.due - daily.done, text: String(daily.due - daily.done) }
-  ], 'Status', 'Activities', true);
-  result.append(todayChart);
+  const progress = element('section', undefined, 'insights-daily-progress');
+  const summary = element('div', undefined, 'progress-summary');
+  summary.append(element('h2', 'Today'), element('span', `${daily.done} of ${daily.due} done`));
+  const bar = element('progress');
+  bar.max = daily.due || 1;
+  bar.value = daily.done;
+  bar.setAttribute('aria-label', 'Activities complete today');
+  progress.append(summary, bar);
+  result.append(progress);
   const monthControl = monthlyChart(result, month, currentMonth, monthlyRecords ?? timeCompletions, focusMonthButton);
   timeChart(result, activityState, today);
   categoryPie(result, daily, 'Today by category');
@@ -998,9 +1000,9 @@ function valueAxis(ticks, className) {
   return axis;
 }
 
-function horizontalBars(parent, entries, labelAxis, units, wholeNumbers = false) {
-  const max = entries.reduce((largest, entry) => Math.max(largest, entry.value), wholeNumbers ? 1 : 0.01);
-  const ticks = chartTicks(max, wholeNumbers);
+function horizontalBars(parent, entries, labelAxis, units) {
+  const max = entries.reduce((largest, entry) => Math.max(largest, entry.value), 0.01);
+  const ticks = chartTicks(max, false);
   const ceiling = ticks.at(-1);
   const chart = element('div', undefined, 'insight-horizontal');
   chart.style.setProperty('--grid-step', `${100 / (ticks.length - 1)}%`);

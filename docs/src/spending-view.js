@@ -214,15 +214,22 @@ export function createSpendingView({ $, store, commit, element, button, openDial
     modalBody.append(form);
   }
 
-  function stockTile(group, name, detail, onClick, product = false) {
+  function stockTile(group, name, detail, { onClick, toggle, cycle }) {
     const tile = onClick ? button('', onClick, 'stock-tile') : element('article', undefined, 'stock-tile');
     tile.dataset.group = group;
     const image = element('img', undefined, 'stock-art');
-    image.src = inventoryImage(group, product ? name : '');
+    image.src = inventoryImage(group, toggle ? name : '');
     image.alt = ''; image.decoding = 'async'; image.loading = 'lazy';
-    const body = element('div', undefined, 'stock-tile-body');
-    body.append(image, element('strong', name), element('span', detail, product ? 'stock-quantity' : 'stock-count'));
-    tile.append(body);
+    const media = element('span', undefined, 'stock-tile-media');
+    media.append(image);
+    if (toggle) {
+      media.classList.add('has-stock-action');
+      media.append(toggle);
+    }
+    const description = element('span', undefined, 'stock-tile-description');
+    description.append(element('strong', name), element('span', detail, toggle ? 'stock-quantity' : 'stock-count'));
+    if (cycle) description.append(element('small', cycle, 'stock-cycle'));
+    tile.append(media, description);
     return tile;
   }
 
@@ -242,9 +249,9 @@ export function createSpendingView({ $, store, commit, element, button, openDial
       const categories = element('div', undefined, 'stock-grid');
       STOCK_GROUPS.forEach(group => {
         const count = all.filter(item => isInStock(item) && groupFor(item) === group).length;
-        categories.append(stockTile(group, group, `${count} ${count === 1 ? 'product' : 'products'}`, () => {
+        categories.append(stockTile(group, group, `${count} ${count === 1 ? 'product' : 'products'}`, { onClick: () => {
           selectedGroup = group; renderInventory(); $('stock-back').focus();
-        }));
+        } }));
       });
       list.append(categories);
       if (inCount) list.append(element('h3', 'All in stock', 'section-label'));
@@ -260,11 +267,8 @@ export function createSpendingView({ $, store, commit, element, button, openDial
     for (const [index, product] of visible.entries()) {
       const available = isInStock(product);
       const detail = product.availableWithoutCount ? 'Count needed' : available ? stockLabel(product) : 'Out of stock';
-      const tile = stockTile(groupFor(product), product.name, detail, null, true);
-      if (product.cycles.length) {
-        const days = product.cycles.at(-1).days;
-        tile.firstElementChild.append(element('small', `Last cycle: ${days} ${days === 1 ? 'day' : 'days'}`, 'stock-cycle'));
-      }
+      const days = product.cycles.at(-1)?.days;
+      const cycle = days === undefined ? '' : `Last cycle: ${days} ${days === 1 ? 'day' : 'days'}`;
       const action = available ? 'Mark out of stock' : 'Mark in stock';
       const toggle = button('', () => {
         commit(next => toggleStockAvailability(next, currentProduct(next, product), dayKey()),
@@ -278,9 +282,7 @@ export function createSpendingView({ $, store, commit, element, button, openDial
       toggle.title = action;
       toggle.dataset.available = String(available);
       toggle.append(icon('check'));
-      tile.classList.add('has-stock-action');
-      tile.append(toggle);
-      grid.append(tile);
+      grid.append(stockTile(groupFor(product), product.name, detail, { toggle, cycle }));
     }
     list.append(grid);
   }
