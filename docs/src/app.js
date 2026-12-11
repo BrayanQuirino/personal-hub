@@ -421,7 +421,7 @@ async function navigate(next) {
   else await render();
   const content = $('content');
   content.scrollTop = 0;
-  content.focus();
+  content.focus({ preventScroll: true });
 }
 
 async function moveActivityDay(offset) {
@@ -600,7 +600,7 @@ function moveCalendarMonth(direction) {
   calendarDate = dayKey().slice(0, 7) === next.slice(0, 7) ? dayKey() : next;
   renderCalendar();
   const control = $(direction < 0 ? 'calendar-prev' : 'calendar-next');
-  if (control.disabled) $(direction < 0 ? 'calendar-next' : 'calendar-prev').focus();
+  if (control.disabled) $(direction < 0 ? 'calendar-next' : 'calendar-prev').focus({ preventScroll: true });
 }
 
 function activityEditor(id, startDate = dayKey()) {
@@ -1061,7 +1061,7 @@ function monthlyChart(parent, month, currentMonth, records, focusDirection) {
 function timeChart(parent, state, today) {
   const figure = element('figure', undefined, 'chart-card');
   figure.append(element('h2', 'Time spent by activity'));
-  const controls = element('div', undefined, 'segmented spending-tabs time-period');
+  const controls = element('div', undefined, 'segmented time-period');
   controls.setAttribute('role', 'group');
   controls.setAttribute('aria-label', 'Time period');
   const values = element('div');
