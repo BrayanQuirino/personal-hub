@@ -47,6 +47,19 @@ test('checked lists survive a backup alongside notes from the previous version',
   assert.deepEqual(restored.notes, state.notes);
 });
 
+test('bought groceries are removed and shared purchase IDs survive a v1 backup', () => {
+  const state = populated();
+  initializeChecklists(state);
+  const [list] = state.lists;
+  list.items.push({ id: 'chat-apples', text: 'Apples', checked: false });
+  saveChecklistItem(state, list.id, { text: 'Milk' });
+  saveChecklistItem(state, list.id, { checked: true }, list.items[1].id);
+  saveChecklistItem(state, list.id, { checked: true }, 'chat-apples');
+  const [restored] = decodeBackup(encodeBackup(state)).lists;
+  assert.deepEqual(restored.items, []);
+  assert.deepEqual(restored.purchasedIds, ['chat-apples']);
+});
+
 test('version 1 backups preserve custom recurrence and reject invalid intervals or dates', () => {
   const state = populated();
   const [schedule] = state.activities[0].schedules;

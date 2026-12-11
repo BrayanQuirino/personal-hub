@@ -81,6 +81,10 @@ export function initializeChecklists(state) {
   state.lists ??= ['Groceries', 'To-do'].map(title => ({ id: uid(), title, items: [] }));
 }
 
+export function isGroceryList(title) {
+  return /grocer|shopping|compra/i.test(title);
+}
+
 export function saveChecklist(state, title, id) {
   initializeChecklists(state);
   if (!id) {
@@ -103,6 +107,12 @@ export function saveChecklistItem(state, listId, patch, id) {
   }
   const item = list.items.find(entry => entry.id === id);
   if (!item) throw new Error('This item is no longer available.');
+  if (patch.checked === true && isGroceryList(list.title)) {
+    list.items = list.items.filter(entry => entry.id !== id);
+    // Shared items are imported repeatedly. Remember purchases without keeping them in the list.
+    if (id.startsWith('chat-') && !list.purchasedIds?.includes(id)) (list.purchasedIds ??= []).push(id);
+    return;
+  }
   if (patch.text !== undefined) item.text = patch.text;
   if (patch.checked !== undefined) item.checked = patch.checked;
 }
@@ -146,10 +156,14 @@ export function setStock(state, { name, unit, quantity, group, category }, date,
   const next = kind === 'purchase' ? Math.round((product.quantity + quantity) * 1000) / 1000 : quantity;
   if (kind === 'consume' && (next >= product.quantity || date < product.updated)) throw new Error('Stock changed. Review the current quantity.');
   if (!next) {
-    if (kind === 'consume' && product.started && product.started <= date) {
-      const days = Math.round((Date.parse(date) - Date.parse(product.started)) / 86400000);
-      product.cycles.push({ date, days });
-      product.cycles = product.cycles.slice(-120);
+    if (product.quantity > 0) {
+      const addedCycle = kind === 'consume' && Boolean(product.started);
+      product.beforeDepletion = { quantity: product.quantity, updated: product.updated, started: product.started, addedCycle };
+      if (addedCycle) {
+        if (product.cycles.length === 120) product.beforeDepletion.droppedCycle = product.cycles.shift();
+        const days = Math.round((Date.parse(date) - Date.parse(product.started)) / 86400000);
+        product.cycles.push({ date, days });
+      }
     }
     product.started = null;
   } else if (!product.quantity && kind === 'purchase') {
@@ -159,10 +173,20 @@ export function setStock(state, { name, unit, quantity, group, category }, date,
   } else if (kind === 'count' && next !== product.quantity) {
     product.started = null;
   }
+  if (next) delete product.beforeDepletion;
   product.quantity = next;
   if (group) product.group = group;
   if (date > product.updated) product.updated = date;
   return product;
+}
+
+export function returnToStock(product) {
+  const previous = product.beforeDepletion;
+  if (product.quantity !== 0 || !previous) throw new Error('The previous stock quantity is unavailable.');
+  if (previous.addedCycle) product.cycles.pop();
+  if (previous.droppedCycle) product.cycles.unshift(previous.droppedCycle);
+  Object.assign(product, { quantity: previous.quantity, updated: previous.updated, started: previous.started });
+  delete product.beforeDepletion;
 }
 
 export function saveReceipt(state, receipt, today = dayKey()) {
@@ -593,6 +617,11 @@ export function finishTimer(state, now = Date.now()) {
 
 export function periodBounds(period, selectedDate, today = dayKey()) {
   if (period === 'day') return { start: selectedDate, end: selectedDate <= today ? selectedDate : today };
+  if (period === 'week') {
+    const start = addDays(selectedDate, -((parseDay(selectedDate).getDay() + 6) % 7));
+    const last = addDays(start, 6);
+    return { start, end: last < today ? last : today };
+  }
   const [year, month] = selectedDate.split('-').map(Number);
   const start = period === 'year' ? `${year}-01-01` : `${year}-${String(month).padStart(2, '0')}-01`;
   const last = dayKey(new Date(year, period === 'year' ? 12 : month, 0, 12));
@@ -600,14 +629,41 @@ export function periodBounds(period, selectedDate, today = dayKey()) {
   return { start, end };
 }
 
+export function activityTimeTotals(state, period, date = dayKey()) {
+  const { start, end } = periodBounds(period, date, date);
+  const activities = new Map(state.activities.map(activity => [activity.id, activity]));
+  const totals = new Map();
+  for (const session of state.sessions) {
+    if (session.date < start || session.date > end) continue;
+    const { title, category } = activities.get(session.activityId) ?? session;
+    const total = totals.get(session.activityId) ?? { title, category, durationMs: 0 };
+    total.durationMs += session.durationMs;
+    totals.set(session.activityId, total);
+  }
+  return [...totals.values()].sort((a, b) => b.durationMs - a.durationMs || a.title.localeCompare(b.title));
+}
+
+export function monthlyCompletionCounts(completions, month) {
+  const counts = calendarMonthDays(month).filter(Boolean).map(date => ({ date, done: 0 }));
+  for (const completion of completions) {
+    const date = dayKey(new Date(completion.completedAt));
+    if (date.startsWith(month)) counts[Number(date.slice(8)) - 1].done++;
+  }
+  return counts;
+}
+
 export function periodStats(state, period, selectedDate, today = dayKey()) {
   const [year, month] = selectedDate.split('-').map(Number);
   const { start, end } = periodBounds(period, selectedDate, today);
-  const bucketCount = period === 'day' ? 1 : period === 'year' ? 12 : new Date(year, month, 0).getDate();
+  const bucketCount = period === 'day' ? 1 : period === 'week' ? 7 : period === 'year' ? 12 : new Date(year, month, 0).getDate();
   const buckets = Array.from({ length: bucketCount }, (_, index) =>
-    ({ label: period === 'day' ? String(Number(start.slice(8))) : period === 'year'
+    ({ label: period === 'week' ? String(Number(addDays(start, index).slice(8))) : period === 'day' ? String(Number(start.slice(8))) : period === 'year'
       ? new Date(year, index, 1).toLocaleString('en', { month: 'short' }) : String(index + 1), due: 0, done: 0, minutes: 0 }));
-  const bucketIndex = date => period === 'day' ? 0 : Number(period === 'year' ? date.slice(5, 7) : date.slice(8)) - 1;
+  const bucketIndex = date => {
+    if (period === 'day') return 0;
+    if (period === 'week') return (parseDay(date).getDay() + 6) % 7;
+    return Number(period === 'year' ? date.slice(5, 7) : date.slice(8)) - 1;
+  };
   const categories = CATEGORIES.map(category => ({ category, due: 0, done: 0 }));
   const categoryStats = new Map(categories.map(item => [item.category, item]));
   let due = 0, done = 0;

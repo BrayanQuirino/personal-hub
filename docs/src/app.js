@@ -1,5 +1,5 @@
 import { addBirthdays, addDays, addRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, CATEGORIES, installWeeklyRoutine, installAcademyRoutine, installDailyLearning, MAX_REPEAT_DAYS, dayKey, parseDay, validDay, scheduleOn, rowsForDate, saveActivity, toggleCompletion, toggleArchive,
-  applyTimedRoutinePlan, initializeChecklists, saveChecklist, saveChecklistItem, installMealRoutine, installMealPrep, enableMealCompletion, tracksCompletion, activityCards, makeCompletion, startActivityTimer, timeAtEnd, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats, uid } from './domain.js';
+  applyTimedRoutinePlan, initializeChecklists, isGroceryList, saveChecklist, saveChecklistItem, installMealRoutine, installMealPrep, enableMealCompletion, tracksCompletion, activityCards, makeCompletion, startActivityTimer, timeAtEnd, elapsedMs, pauseTimer, resumeTimer, finishTimer, activityTimeTotals, monthlyCompletionCounts, periodStats, uid } from './domain.js';
 import { MAX_BACKUP_BYTES, decodeBackup, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan } from './schema.js';
 import { INDEXED_STATE_KEY, STORAGE_KEY } from './storage.js';
 import { COMPLETIONS_CHANGED_KEY, openCompletionStorage } from './completion-storage.js';
@@ -374,7 +374,7 @@ function renderMealCard({ meal, cook, eat, completionStep, done }, isToday, time
     const text = element('span', undefined, 'meal-step-copy');
     const meta = [row.schedule?.startTime, cooking && row.schedule?.minutes && `${row.schedule.minutes} min`].filter(Boolean).join(' · ');
     text.append(element('strong', cooking ? '1. Cook' : `2. ${meal}`),
-      element('span', row.done ? `${meta} · Done` : active ? 'Timer active' : meta));
+      element('span', row.activity.archivedOn ? meta : row.done ? [meta, 'Done'].filter(Boolean).join(' · ') : active ? 'Timer active' : meta));
     detail.append(art, text);
     step.append(detail);
     if (canPlay) step.append(activityPlayButton(row, 'meal-control'));
@@ -701,7 +701,7 @@ function manageActivities() {
     item.dataset.frequency = schedule.frequency;
     const dates = schedule.endDate ? `${formatDate(schedule.startDate)} to ${formatDate(schedule.endDate)}` : `Starts ${formatDate(schedule.startDate)}`;
     item.append(element('p', activity.title), element('p', `${activity.category} · ${scheduleSummary(schedule)}`, 'hint'),
-      element('p', `${activity.archivedOn ? 'Archived · ' : ''}${dates} · Added ${formatDate(dayKey(new Date(activity.createdAt)))}`, 'hint'));
+      element('p', `${dates} · Added ${formatDate(dayKey(new Date(activity.createdAt)))}`, 'hint'));
     const controls = element('div', undefined, 'button-row');
     controls.append(button('Details', () => activityDetails(activity.id, dayKey()), 'text-button'),
       button('Edit', () => activityEditor(activity.id), 'text-button'), button(activity.archivedOn ? 'Restore' : 'Archive', async () => {
@@ -910,21 +910,139 @@ function tick() {
     Date.now() - lastInteraction >= store.state.settings.idleMinutes * 60000) enterAmbient();
 }
 
-async function renderInsights() {
-  const parent = $('insights-content'); parent.replaceChildren();
-  const result = element('div');
-  result.append(element('p', 'Reading activity history…', 'hint'));
-  parent.append(result);
+let timePeriod = 'week', insightMonth = '', insightsRender = 0;
+
+async function renderInsights(focusMonthButton) {
+  const parent = $('insights-content'), renderId = ++insightsRender;
+  if (!parent.childElementCount) parent.append(element('p', 'Reading activity history…', 'hint'));
   const state = store.state, today = dayKey(), year = today.slice(0, 4);
-  let completions;
-  try { completions = await completionsFor(state, `${year}-01-01`, today); }
-  catch (failure) { result.replaceChildren(element('p', failure.message, 'hint')); return; }
-  if (!result.isConnected) return;
-  result.replaceChildren();
+  const currentMonth = today.slice(0, 7);
+  const month = insightMonth && insightMonth <= currentMonth ? insightMonth : currentMonth;
+  const first = new Date(`${month}-01T00:00:00`);
+  const next = new Date(first.getFullYear(), first.getMonth() + 1, 1);
+  let completions, monthlyRecords;
+  try {
+    if (store.generation && !history) throw new Error('Activity history is unavailable on this device.');
+    [completions, monthlyRecords] = await Promise.all([
+      completionsFor(state, `${year}-01-01`, today),
+      store.generation ? history.readCompletedBetween(store.generation, first.getTime(), next.getTime()) : state.completions
+    ]);
+  }
+  catch (failure) {
+    if (view === 'insights' && renderId === insightsRender) parent.replaceChildren(element('p', failure.message, 'hint'));
+    return;
+  }
+  if (view !== 'insights' || renderId !== insightsRender) return;
+  const scrollTop = $('content').scrollTop;
+  const result = element('div');
   const activityState = { ...state, completions };
-  for (const [period, title] of [['day', 'Today'], ['month', 'This month'], ['year', 'This year']]) {
+  const daily = periodStats(activityState, 'day', today, today);
+  const todayChart = element('figure', undefined, 'chart-card');
+  todayChart.append(element('h2', 'Today'));
+  horizontalBars(todayChart, [
+    { label: 'Completed', value: daily.done, text: String(daily.done) },
+    { label: 'Remaining', value: daily.due - daily.done, text: String(daily.due - daily.done) }
+  ]);
+  result.append(todayChart);
+  const monthControl = monthlyChart(result, month, currentMonth, monthlyRecords, focusMonthButton);
+  timeChart(result, state, today);
+  categoryPie(result, daily, 'Today by category');
+  for (const [period, title] of [['month', 'This month'], ['year', 'This year']]) {
     categoryPie(result, periodStats(activityState, period, today, today), title);
   }
+  parent.replaceChildren(result);
+  $('content').scrollTop = scrollTop;
+  monthControl?.focus({ preventScroll: true });
+}
+
+function horizontalBars(parent, entries) {
+  const list = element('ul', undefined, 'insight-bars');
+  list.setAttribute('role', 'list');
+  const max = entries.reduce((largest, entry) => Math.max(largest, entry.value), 1);
+  for (const { label, value, text, category } of entries) {
+    const item = element('li');
+    if (category) item.dataset.category = category;
+    const track = element('div', undefined, 'insight-track');
+    track.setAttribute('aria-hidden', 'true');
+    const fill = element('span');
+    fill.style.width = `${value / max * 100}%`;
+    track.append(fill);
+    item.append(element('span', label), element('strong', text), track);
+    list.append(item);
+  }
+  parent.append(list);
+}
+
+function monthlyChart(parent, month, currentMonth, records, focusDirection) {
+  const figure = element('figure', undefined, 'chart-card');
+  const header = element('div', undefined, 'calendar-month');
+  const heading = element('h2', parseDay(`${month}-01`).toLocaleDateString('en', { year: 'numeric', month: 'long' }));
+  const changeMonth = offset => {
+    const date = parseDay(`${month}-01`);
+    date.setMonth(date.getMonth() + offset);
+    insightMonth = dayKey(date).slice(0, 7);
+    renderInsights(offset);
+  };
+  const previous = button('‹', () => changeMonth(-1), 'icon-button');
+  previous.setAttribute('aria-label', 'Previous completion month');
+  previous.disabled = month === '2000-01';
+  const next = button('›', () => changeMonth(1), 'icon-button');
+  next.setAttribute('aria-label', 'Next completion month');
+  next.disabled = month >= currentMonth;
+  header.append(previous, heading, next);
+  const days = monthlyCompletionCounts(records, month);
+  const max = days.reduce((largest, day) => Math.max(largest, day.done), 1);
+  const list = element('ol', undefined, 'insight-days');
+  list.setAttribute('role', 'list');
+  for (const { date, done } of days) {
+    const item = element('li');
+    const count = element('span', String(done), 'insight-day-count');
+    const track = element('span', undefined, 'insight-day-track');
+    track.setAttribute('aria-hidden', 'true');
+    const fill = element('span');
+    fill.style.height = `${done / max * 100}%`;
+    track.append(fill);
+    const day = element('span', String(Number(date.slice(8))));
+    item.append(element('span', `${formatDate(date)}: ${done} completed`, 'sr-only'), count, track, day);
+    count.setAttribute('aria-hidden', 'true');
+    day.setAttribute('aria-hidden', 'true');
+    list.append(item);
+  }
+  figure.append(header, element('p', 'Activities completed by day', 'hint'), list);
+  parent.append(figure);
+  if (focusDirection < 0) return previous.disabled ? next : previous;
+  if (focusDirection > 0) return next.disabled ? previous : next;
+}
+
+function timeChart(parent, state, today) {
+  const figure = element('figure', undefined, 'chart-card');
+  figure.append(element('h2', 'Time spent by activity'));
+  const controls = element('div', undefined, 'segmented spending-tabs time-period');
+  controls.setAttribute('role', 'group');
+  controls.setAttribute('aria-label', 'Time period');
+  const values = element('div');
+  const minutes = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
+  const periods = [['week', 'This week'], ['month', 'This month'], ['year', 'This year']];
+  function display() {
+    values.replaceChildren();
+    for (const control of controls.children) control.setAttribute('aria-pressed', String(control.dataset.period === timePeriod));
+    const totals = activityTimeTotals(state, timePeriod, today);
+    if (!totals.length) {
+      values.append(element('p', 'No time recorded in this period.', 'chart-empty'));
+      return;
+    }
+    horizontalBars(values, totals.map(({ title, category, durationMs }) => ({
+      label: title, category, value: durationMs, text: durationMs < 6000 ? '< 0.1 min' : `${minutes.format(durationMs / 60000)} min`
+    })));
+  }
+  for (const [period, label] of periods) {
+    const control = button(label, () => { timePeriod = period; display(); });
+    control.dataset.period = period;
+    controls.append(control);
+  }
+  figure.append(controls, values);
+  parent.append(figure);
+  display();
 }
 
 function categoryPie(parent, stats, title) {
@@ -977,29 +1095,33 @@ function renderLists() {
     const card = element('details', undefined, 'checklist-card');
     card.id = `list-${checklist.id}`;
     card.open = openLists.has(checklist.id);
-    const groceries = /grocer|shopping|compra/i.test(checklist.title);
+    const groceries = isGroceryList(checklist.title);
     card.classList.toggle('is-groceries', groceries);
     const summary = element('summary', undefined, 'checklist-summary');
     const mark = element('span', undefined, 'checklist-mark');
     mark.append(icon(groceries ? 'basket' : 'checklist'));
     const heading = element('span', undefined, 'checklist-heading');
-    const checked = checklist.items.filter(item => item.checked).length;
-    heading.append(element('strong', checklist.title), element('span', `${checked} of ${checklist.items.length} checked`, 'muted'));
+    const items = groceries ? checklist.items.filter(item => !item.checked) : checklist.items;
+    const checked = items.filter(item => item.checked).length;
+    const count = groceries ? `${items.length} to buy` : `${checked} of ${items.length} checked`;
+    heading.append(element('strong', checklist.title), element('span', count, 'muted'));
     summary.append(mark, heading, icon('chevron'));
     card.append(summary);
     card.addEventListener('toggle', () => {
       if (!card.isConnected) return;
       if (card.open) openLists.add(checklist.id); else openLists.delete(checklist.id);
     });
-    for (const item of checklist.items) {
+    for (const item of items) {
       const row = element('div', undefined, 'checklist-item');
       const label = element('label', undefined, 'checklist-toggle');
       const toggle = element('input');
       toggle.type = 'checkbox'; toggle.checked = item.checked;
       toggle.id = `check-${checklist.id}-${item.id}`;
+      if (groceries) toggle.setAttribute('aria-label', `Mark bought: ${item.text}`);
       toggle.addEventListener('change', () => {
-        commit(next => saveChecklistItem(next, checklist.id, { checked: toggle.checked }, item.id), '');
-        $(toggle.id)?.focus({ preventScroll: true });
+        const nextItemId = row.nextElementSibling?.querySelector('input[type="checkbox"]')?.id;
+        commit(next => saveChecklistItem(next, checklist.id, { checked: toggle.checked }, item.id), groceries ? 'Item removed from the grocery list.' : '');
+        ($(toggle.id) ?? (nextItemId && $(nextItemId)) ?? $(card.id)?.querySelector('summary'))?.focus({ preventScroll: true });
       });
       label.append(toggle, element('span', item.text));
       const edit = button('', () => checklistItemEditor(checklist.id, item), 'icon-button');

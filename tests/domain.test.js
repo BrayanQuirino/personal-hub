@@ -2,10 +2,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addBirthdays, addRoutinePlan, applyTimedRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, dayKey, addDays, installMealRoutine, installWeeklyRoutine, startActivityTimer, timeAtEnd, validDay, saveActivity, isDue, rowsForDate, toggleCompletion,
-  toggleArchive, createTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, periodStats, enableMealCompletion, installMealPrep, installAcademyRoutine, installDailyLearning, dueActivityAlarms, tracksCompletion } from '../docs/src/domain.js';
+  toggleArchive, createTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, activityTimeTotals, monthlyCompletionCounts, periodStats, enableMealCompletion, installMealPrep, installAcademyRoutine, installDailyLearning, dueActivityAlarms, tracksCompletion } from '../docs/src/domain.js';
 import { decodeBackup, emptyState, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan, validateState } from '../docs/src/schema.js';
 
 const stamp = (date, time = '12:00:00') => new Date(`${date}T${time}`).getTime();
+
+test('activity time uses recorded dates, a Monday start, and stable activity IDs', () => {
+  const state = {
+    activities: [{ id: 'reading', title: 'Reading', category: 'Learning' }, { id: 'other', title: 'Reading', category: 'Personal' }],
+    sessions: [
+      { activityId: 'reading', date: '2025-12-28', durationMs: 60000 },
+      { activityId: 'reading', date: '2025-12-29', title: 'Read', durationMs: 900000 },
+      { activityId: 'reading', date: '2026-01-01', durationMs: 900000 },
+      { activityId: 'reading', date: '2026-01-02', durationMs: 900000 },
+      { activityId: 'other', date: '2026-01-02', durationMs: 60000 },
+      { activityId: 'reading', date: '2026-01-03', durationMs: 60000 }
+    ]
+  };
+  assert.deepEqual(activityTimeTotals(state, 'week', '2026-01-02').map(item => [item.title, item.durationMs]),
+    [['Reading', 2700000], ['Reading', 60000]]);
+  assert.equal(activityTimeTotals(state, 'month', '2026-01-02')[0].durationMs, 1800000);
+  assert.equal(activityTimeTotals(state, 'year', '2026-01-02')[0].durationMs, 1800000);
+});
+
+test('monthly completion bars include zero days and use the local completion date', () => {
+  const bars = monthlyCompletionCounts([
+    { date: '2028-01-10', completedAt: stamp('2028-02-02', '00:15:00') },
+    { date: '2028-02-02', completedAt: stamp('2028-02-02') },
+    { date: '2028-02-29', completedAt: stamp('2028-03-01') }
+  ], '2028-02');
+  assert.equal(bars.length, 29);
+  assert.deepEqual(bars[1], { date: '2028-02-02', done: 2 });
+  assert.deepEqual(bars[28], { date: '2028-02-29', done: 0 });
+});
 test('activity alarms offer two postponements and stop at the scheduled time', () => {
   const date = '2026-12-09';
   const state = emptyState();

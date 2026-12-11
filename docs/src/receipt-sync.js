@@ -66,9 +66,10 @@ export function createReceiptSync({ store, commit, notice }) {
         }
         const findList = (state, list) => (state.lists ?? []).find(existing => existing.id === list.id) ??
           (state.lists ?? []).find(existing => existing.title.trim().toLowerCase() === list.title.trim().toLowerCase());
+        const hasItem = (list, id) => list.purchasedIds?.includes(id) || list.items.some(saved => saved.id === id);
         const needsSync = state => feed.lists.some(list => {
           const existing = findList(state, list);
-          return !existing || list.items.some(item => !existing.items.some(saved => saved.id === item.id));
+          return !existing || list.items.some(item => !hasItem(existing, item.id));
         });
         if (needsSync(store.state)) commit(next => {
           initializeChecklists(next);
@@ -79,7 +80,7 @@ export function createReceiptSync({ store, commit, notice }) {
               next.lists.push(existing);
             }
             for (const item of list.items) {
-              if (!existing.items.some(saved => saved.id === item.id))
+              if (!hasItem(existing, item.id))
                 existing.items.push({ id: item.id, text: item.text.trim(), checked: false });
             }
           }

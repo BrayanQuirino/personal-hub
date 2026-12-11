@@ -1,14 +1,18 @@
 /* Change VERSION whenever any shell file changes. Never cache personal data or weather requests. */
 const PREFIX = `personal-hub-shell:${new URL(self.registration.scope).pathname}:`;
-const VERSION = `${PREFIX}v47`;
+const VERSION = `${PREFIX}v48`;
 const FILES = [
   './', './index.html', './styles.css', './manifest.webmanifest',
   './src/app.js', './src/domain.js', './src/schema.js', './src/storage.js', './src/completion-storage.js',
   './src/activity-alarms.js',
   './src/platform.js', './src/weather.js', './src/activity-icons.js', './src/spending-view.js', './src/receipt-sync.js', './src/inventory-art.js',
-  ...['apple.png', 'avocado.png', 'banana.png', 'beans.png', 'carrot.png', 'cookie.png', 'cracker.png', 'cucumber.png',
-    'curry.png', 'fish.png', 'jar.png', 'kimchi.png', 'lettuce.png', 'milk.png', 'noodles.png', 'oil.png', 'pet.png',
-    'potato.png', 'rice.png', 'sauce.png', 'seasoning.png', 'snack.png', 'softener.png', 'takuan.jpg', 'water.png',
+  ...['apple.png', 'avocado.png', 'banana.png', 'beans.png', 'bellpepper.png', 'bread.png', 'butter.png', 'can.png',
+    'carrot.png', 'cereal.png', 'cheese.png', 'chestnut.png', 'cookie.png', 'corn.png', 'cracker.png', 'cucumber.png',
+    'curry.png', 'dumpling.png', 'egg.png', 'fish.png', 'flatbread.png', 'garlic.png', 'grapes.png', 'honey.png',
+    'icecream.png', 'jar.png', 'kimchi.png', 'lemon.png', 'lettuce.png', 'milk.png', 'mushroom.png', 'noodles.png',
+    'oil.png', 'onion.png', 'orange.png', 'pancakes.png', 'pea.png', 'peanut.png', 'pepper.png', 'pet.png', 'potato.png',
+    'poultry.png', 'rice.png', 'salt.png', 'sauce.png', 'seasoning.png', 'snack.png', 'soap.png', 'softener.png',
+    'spaghetti.png', 'strawberry.png', 'takuan.jpg', 'tomato.png', 'water.png', 'yogurt.png',
     'zucchini.png', 'LICENSE.txt', 'CREDITS.md'].map(file => `./assets/inventory/${file}`),
   './assets/icon.svg', './assets/icon-192.png', './assets/icon-512.png', './assets/apple-touch-icon.png', './assets/ambient-lake.webp',
   './assets/activity-walk.webp', './assets/activity-book.webp', './assets/activity-meal.webp', './assets/activity-cook.webp',

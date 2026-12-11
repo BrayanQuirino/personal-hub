@@ -10,7 +10,7 @@ Safari y las instalaciones en pantalla de inicio pueden tener almacenes separado
 
 Un enlace de plan de Personal Hub permite revisar y añadir varias rutinas a la vez con **Add routines**. Si Safari abre el enlace en una instalación distinta de la que usas, copia el enlace y pégalo en **Settings → All activities → Import routine plan** desde tu icono habitual. Los nombres del plan viajan en el fragmento del enlace y el sitio los procesa en el dispositivo.
 
-En vertical, Today usa la altura visible de Safari (`100dvh` cuando está disponible). Las barras del navegador reducen esa altura frente a la instalación desde la pantalla de inicio. Las actividades aparecen en cuadros ordenados por hora, con iconos por actividad o categoría. El menú inferior queda visible al desplazar el área central.
+En vertical y horizontal, Hub usa la altura visible de Safari (`100dvh` cuando está disponible) y deja espacio para las áreas seguras de iOS. Las barras del navegador y el teclado pueden reducir el espacio visible frente a la instalación desde la pantalla de inicio. Desactiva el bloqueo de orientación de iOS para poder girar. Las actividades aparecen en cuadros ordenados por hora, con iconos por actividad o categoría. El menú inferior queda visible al desplazar el área central.
 
 Para iniciar una actividad, toca su cuadro o el círculo **Play** de la esquina inferior derecha. El círculo superior marca la actividad como completada. Las ilustraciones se incluyen en la caché offline.
 

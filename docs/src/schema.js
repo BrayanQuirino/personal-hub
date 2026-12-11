@@ -66,15 +66,30 @@ function validateSpending(spending) {
       stockQuantity(product.quantity) && validDay(product.updated) &&
       (product.started === null || (product.quantity > 0 && validDay(product.started) && product.started <= product.updated)) &&
       list(product.cycles, 120), 'inventory product.');
-    const cycles = product.cycles.map(cycle => {
-      requireValue(object(cycle) && validDay(cycle.date) && cycle.date <= product.updated &&
+    function validateCycle(cycle, updated) {
+      requireValue(object(cycle) && validDay(cycle.date) && cycle.date <= updated &&
         Number.isInteger(cycle.days) && number(cycle.days, 0, 40000), 'inventory cycle.');
       return { date: cycle.date, days: cycle.days };
-    });
+    }
+    const cycles = product.cycles.map(cycle => validateCycle(cycle, product.updated));
+    let beforeDepletion;
+    if (product.beforeDepletion !== undefined) {
+      const previous = product.beforeDepletion;
+      requireValue(product.quantity === 0 && object(previous) && stockQuantity(previous.quantity, 0.001) &&
+        validDay(previous.updated) && previous.updated <= product.updated &&
+        (previous.started === null || (validDay(previous.started) && previous.started <= previous.updated)) &&
+        typeof previous.addedCycle === 'boolean' &&
+        (!previous.addedCycle || (previous.started && cycles.length)) &&
+        cycles.every((cycle, index) => (previous.addedCycle && index === cycles.length - 1)
+          ? cycle.date >= previous.updated : cycle.date <= previous.updated) &&
+        (previous.droppedCycle === undefined || (previous.addedCycle && cycles.length === 120)), 'previous inventory quantity.');
+      beforeDepletion = { quantity: previous.quantity, updated: previous.updated, started: previous.started, addedCycle: previous.addedCycle };
+      if (previous.droppedCycle !== undefined) beforeDepletion.droppedCycle = validateCycle(previous.droppedCycle, previous.updated);
+    }
     requireValue(product.group === undefined || STOCK_GROUPS.includes(product.group), 'inventory group.');
     return { id: product.id, name: product.name.trim(), unit: product.unit, quantity: product.quantity,
       ...(product.group === undefined ? {} : { group: product.group }),
-      updated: product.updated, started: product.started, cycles };
+      updated: product.updated, started: product.started, cycles, ...(beforeDepletion ? { beforeDepletion } : {}) };
   });
   requireValue(unique(products, product => product.id) && unique(products, product => productKey(product.name, product.unit)), 'duplicate inventory products.');
   return { receipts, products };
@@ -278,7 +293,11 @@ export function validateState(input) {
         return { id: item.id, text: item.text.trim(), checked: item.checked };
       });
       requireValue(unique(items, item => item.id), 'duplicate checklist items.');
-      return { id: checklist.id, title: checklist.title.trim(), items };
+      const purchasedIds = checklist.purchasedIds;
+      requireValue(purchasedIds === undefined || (list(purchasedIds, 20000) &&
+        purchasedIds.every(value => id(value) && value.startsWith('chat-')) &&
+        new Set(purchasedIds).size === purchasedIds.length), 'purchased checklist items.');
+      return { id: checklist.id, title: checklist.title.trim(), items, ...(purchasedIds ? { purchasedIds: [...purchasedIds] } : {}) };
     });
     requireValue(unique(clean.lists, item => item.id), 'duplicate checklists.');
   }

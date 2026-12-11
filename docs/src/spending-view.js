@@ -1,4 +1,4 @@
-import { dayKey, periodBounds, productKey, receiptKey, saveReceipt, setStock, spendingSummary, stockGroup,
+import { dayKey, periodBounds, productKey, receiptKey, returnToStock, saveReceipt, setStock, spendingSummary, stockGroup,
   SPENDING_CATEGORIES, STOCK_UNITS, STOCK_GROUPS } from './domain.js';
 import { decodeReceipt, MAX_RECEIPT_BYTES, validateReceipt } from './schema.js';
 import { icon } from './activity-icons.js';
@@ -179,13 +179,48 @@ export function createSpendingView({ $, store, commit, element, button, openDial
     });
   }
 
-  function changeProduct(product, fields, kind) {
+  function currentProduct(state, product) {
+    const current = state.spending?.products.find(item => item.id === product.id);
+    if (!current || JSON.stringify(current) !== JSON.stringify(product)) {
+      throw new Error('Stock changed. Review the inventory and try again.');
+    }
+    return current;
+  }
+
+  function changeProduct(product, fields, kind, message) {
     return commit(next => {
-      if (product && JSON.stringify(next.spending?.products.find(item => item.id === product.id)) !== JSON.stringify(product)) {
-        throw new Error('Stock changed. Review the inventory and try again.');
-      }
+      if (product) currentProduct(next, product);
       setStock(next, fields, dayKey(), kind);
-    }, kind === 'consume' ? 'Consumption recorded.' : 'Count saved.');
+    }, message ?? (kind === 'consume' ? 'Consumption recorded.' : 'Count saved.'));
+  }
+
+  function restoreProduct(product) {
+    if (undo?.id === product.id) undo = null;
+    commit(next => returnToStock(currentProduct(next, product)), 'Product returned to In Stock.');
+    (search.value ? search : $(stockStatus === 'in' ? 'stock-in' : 'stock-out')).focus({ preventScroll: true });
+  }
+
+  function enterReturnQuantity(product) {
+    openDialog('Return to In Stock');
+    const form = element('form');
+    form.append(element('p', product.name));
+    const quantity = field(form, `Quantity on hand (${product.unit})`, 'number');
+    quantity.required = true; quantity.min = '0.001'; quantity.max = '1000000'; quantity.step = '0.001';
+    const error = formError(form);
+    const save = element('button', 'Return to In Stock', 'primary wide');
+    save.type = 'submit';
+    form.append(save);
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const fields = { ...product, quantity: Number(quantity.value) };
+      if (!changeProduct(product, fields, 'count', 'Product returned to In Stock.')) {
+        error.textContent = $('notice').textContent;
+        return;
+      }
+      closeDialog();
+      (search.value ? search : $('stock-out')).focus({ preventScroll: true });
+    });
+    modalBody.append(form);
   }
 
   function countProduct() {
@@ -228,19 +263,7 @@ export function createSpendingView({ $, store, commit, element, button, openDial
   function renderInventory() {
     const list = $('stock-products');
     list.replaceChildren();
-    if (undo) list.append(button('Undo last Used up', () => {
-      const { previous, saved } = undo;
-      const restored = commit(next => {
-        const index = next.spending?.products.findIndex(item => item.id === previous.id) ?? -1;
-        if (index < 0 || JSON.stringify(next.spending.products[index]) !== JSON.stringify(saved)) {
-          throw new Error('Stock has changed since that action.');
-        }
-        next.spending.products[index] = previous;
-      }, 'Previous stock restored.');
-      undo = null;
-      renderInventory();
-      if (restored) search.focus();
-    }, 'text-button stock-undo'));
+    if (undo) list.append(button('Undo last Used up', () => restoreProduct(undo), 'text-button stock-undo'));
     const query = search.value.trim().toLowerCase(), all = products();
     const inCount = all.filter(item => item.quantity > 0).length;
     $('stock-in').textContent = `In stock · ${inCount}`;
@@ -278,7 +301,7 @@ export function createSpendingView({ $, store, commit, element, button, openDial
       if (product.quantity > 0) {
         const finish = button('', () => {
           if (!changeProduct(product, { ...product, quantity: 0 }, 'consume')) return;
-          undo = { previous: product, saved: products().find(item => item.id === product.id) };
+          undo = products().find(item => item.id === product.id);
           renderInventory();
           list.querySelector('.stock-undo')?.focus({ preventScroll: true });
         }, 'stock-finish');
@@ -287,6 +310,14 @@ export function createSpendingView({ $, store, commit, element, button, openDial
         finish.append(icon('check'));
         tile.classList.add('has-stock-action');
         tile.append(finish);
+      } else {
+        const restore = button('Return to In Stock', () => {
+          if (product.beforeDepletion) restoreProduct(product);
+          else enterReturnQuantity(product);
+        }, 'stock-return');
+        restore.setAttribute('aria-label', `Return to In Stock: ${product.name}`);
+        tile.classList.add('stock-tile-empty');
+        tile.append(restore);
       }
       grid.append(tile);
     }

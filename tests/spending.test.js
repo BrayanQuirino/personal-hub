@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { saveReceipt, setStock, spendingSummary } from '../docs/src/domain.js';
+import { returnToStock, saveReceipt, setStock, spendingSummary } from '../docs/src/domain.js';
 import { decodeReceipt, decodeBackup, emptyState, encodeBackup } from '../docs/src/schema.js';
 
 function receipt() {
@@ -38,4 +38,16 @@ test('stock consumption measures a full cycle and corrected counts do not invent
   assert.equal(milk.cycles.length, 1);
   setStock(state, { ...milk, group: 'Pantry', quantity: milk.quantity }, '2026-12-09');
   assert.equal(decodeBackup(encodeBackup(state)).spending.products[0].group, 'Pantry');
+});
+
+test('returning a depleted product restores the exact count and undoes the cycle after backup and restore', () => {
+  const state = emptyState();
+  saveReceipt(state, receipt(), '2026-12-08');
+  const [milk] = state.spending.products;
+  const previous = JSON.parse(JSON.stringify(milk));
+  setStock(state, { ...milk, quantity: 0 }, '2026-12-08', 'consume');
+  const restored = decodeBackup(encodeBackup(state)).spending.products[0];
+  assert.equal(restored.quantity, 0);
+  returnToStock(restored);
+  assert.deepEqual(restored, previous);
 });

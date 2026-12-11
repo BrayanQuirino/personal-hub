@@ -6,10 +6,13 @@ const storeName = 'completions';
 
 function openDatabase() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open('personal-hub-history', 1);
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore(storeName, { keyPath: ['generation', 'activityId', 'date'] })
-        .createIndex('byDate', ['generation', 'date']);
+    const request = indexedDB.open('personal-hub-history', 2);
+    request.onupgradeneeded = event => {
+      const records = event.oldVersion === 0
+        ? request.result.createObjectStore(storeName, { keyPath: ['generation', 'activityId', 'date'] })
+        : request.transaction.objectStore(storeName);
+      if (event.oldVersion === 0) records.createIndex('byDate', ['generation', 'date']);
+      records.createIndex('byCompletedAt', ['generation', 'completedAt']);
     };
     request.onsuccess = () => {
       const db = request.result;
@@ -71,6 +74,15 @@ function completionHistory(db) {
               }
             };
           }
+        }, fail);
+      });
+    },
+    readCompletedBetween(generation, first, endExclusive) {
+      return transact(db, 'readonly', (records, set, fail) => {
+        useGeneration(records, generation, () => {
+          const range = IDBKeyRange.bound([generation, first], [generation, endExclusive], false, true);
+          const request = records.index('byCompletedAt').getAll(range);
+          request.onsuccess = () => set(request.result);
         }, fail);
       });
     },
