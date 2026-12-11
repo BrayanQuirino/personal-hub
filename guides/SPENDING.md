@@ -28,7 +28,7 @@ Categories are Groceries, Household, Eating out, Transport, Health and Other. Un
 
 ## Stock and another iPhone
 
-Tap the circular **Used up** checkmark on a product to record that it ran out and move it to **Out of stock**. **Return to In Stock** restores the saved count and reverses the depletion entry, even after a reload. If an older entry has no saved count, enter the quantity on hand. **Undo last Used up** remains available as a shortcut. To recount a product, use **Count product** with the same name and unit. A measured cycle runs from the purchase that started the stock until the stock reaches zero. Adding more before running out extends that cycle. A manual adjustment clears the start date when the quantity changes.
+Tap the checkmark in the top-right corner of a product to switch between **In stock** and **Out of stock**. Returning an item restores its saved count and reverses the depletion entry, even after a reload. An older item without a saved count moves to **In stock** with **Count needed**. To supply the count, use **Count product** with the same name and unit. A measured cycle runs from the purchase that started the stock until the stock reaches zero. Adding more before running out extends that cycle. A manual adjustment clears the start date when the quantity changes.
 
 The same GitHub Pages app works as an installable PWA on both phones. Use **Settings → Export JSON backup** on the old phone and move the file with AirDrop or Files. On the new phone, add Personal Hub from Safari to the Home Screen, open it from its icon, and use **Settings → Restore selected backup**. Restoring replaces local data. Each phone subsequently keeps its own local records.
 

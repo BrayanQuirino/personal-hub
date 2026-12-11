@@ -87,9 +87,12 @@ function validateSpending(spending) {
       if (previous.droppedCycle !== undefined) beforeDepletion.droppedCycle = validateCycle(previous.droppedCycle, previous.updated);
     }
     requireValue(product.group === undefined || STOCK_GROUPS.includes(product.group), 'inventory group.');
+    requireValue(product.availableWithoutCount === undefined ||
+      (product.availableWithoutCount === true && product.quantity === 0 && !beforeDepletion), 'inventory availability without count.');
     return { id: product.id, name: product.name.trim(), unit: product.unit, quantity: product.quantity,
       ...(product.group === undefined ? {} : { group: product.group }),
-      updated: product.updated, started: product.started, cycles, ...(beforeDepletion ? { beforeDepletion } : {}) };
+      updated: product.updated, started: product.started, cycles, ...(beforeDepletion ? { beforeDepletion } : {}),
+      ...(product.availableWithoutCount ? { availableWithoutCount: true } : {}) };
   });
   requireValue(unique(products, product => product.id) && unique(products, product => productKey(product.name, product.unit)), 'duplicate inventory products.');
   return { receipts, products };

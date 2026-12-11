@@ -174,6 +174,7 @@ export function setStock(state, { name, unit, quantity, group, category }, date,
     product.started = null;
   }
   if (next) delete product.beforeDepletion;
+  delete product.availableWithoutCount;
   product.quantity = next;
   if (group) product.group = group;
   if (date > product.updated) product.updated = date;
@@ -187,6 +188,22 @@ export function returnToStock(product) {
   if (previous.droppedCycle) product.cycles.unshift(previous.droppedCycle);
   Object.assign(product, { quantity: previous.quantity, updated: previous.updated, started: previous.started });
   delete product.beforeDepletion;
+}
+
+export function isInStock(product) {
+  return product.quantity > 0 || product.availableWithoutCount === true;
+}
+
+export function toggleStockAvailability(state, product, date) {
+  if (product.quantity > 0) {
+    setStock(state, { ...product, quantity: 0 }, date, 'consume');
+  } else if (product.availableWithoutCount) {
+    delete product.availableWithoutCount;
+  } else if (product.beforeDepletion) {
+    returnToStock(product);
+  } else {
+    product.availableWithoutCount = true;
+  }
 }
 
 export function saveReceipt(state, receipt, today = dayKey()) {

@@ -23,7 +23,7 @@
     <header class="app-header">
       <a class="brand" href="./" aria-label="Personal Hub home"><span class="brand-mark" aria-hidden="true">PH</span><time id="date-label"></time></a>
       <button id="birthday-banner" type="button" class="birthday-banner" hidden>
-        <span id="birthday-message"></span><span id="birthday-more">View</span>
+        <span id="birthday-message"></span>
       </button>
       <div class="header-actions">
         <button id="ambient-open" class="icon-button" type="button" aria-label="Enter ambient mode" title="Ambient mode">
@@ -58,15 +58,17 @@
         <div class="activity-list" id="completed-activity-list" aria-label="Completed activities" hidden></div>
       </section>
       <section id="calendar-view" class="calendar-view" aria-labelledby="calendar-title" hidden>
-        <div class="calendar-heading"><h1 id="calendar-title" class="today-title">Calendar</h1><button type="button" id="calendar-birthdays" class="secondary">Birthdays</button></div>
-        <button type="button" id="calendar-today" class="text-button"></button>
+        <div class="calendar-heading">
+          <h1 id="calendar-title" class="today-title">Calendar</h1>
+          <button type="button" id="calendar-today" class="text-button"></button>
+        </div>
         <div class="calendar-month">
           <button type="button" id="calendar-prev" class="icon-button" aria-label="Previous month">‹</button>
           <h2 id="calendar-month-label" aria-live="polite"></h2>
           <button type="button" id="calendar-next" class="icon-button" aria-label="Next month">›</button>
         </div>
         <div id="calendar-days" class="calendar-grid" role="group" aria-label="Select a day"></div>
-        <section class="calendar-agenda" aria-labelledby="calendar-day-label">
+        <section class="calendar-agenda" aria-labelledby="calendar-day-label" tabindex="0">
           <h2 id="calendar-day-label"></h2><div id="calendar-agenda" aria-live="polite"></div>
         </section>
       </section>

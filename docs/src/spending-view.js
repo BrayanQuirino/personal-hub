@@ -1,4 +1,4 @@
-import { dayKey, periodBounds, productKey, receiptKey, returnToStock, saveReceipt, setStock, spendingSummary, stockGroup,
+import { dayKey, isInStock, periodBounds, productKey, receiptKey, saveReceipt, setStock, spendingSummary, stockGroup, toggleStockAvailability,
   SPENDING_CATEGORIES, STOCK_UNITS, STOCK_GROUPS } from './domain.js';
 import { decodeReceipt, MAX_RECEIPT_BYTES, validateReceipt } from './schema.js';
 import { icon } from './activity-icons.js';
@@ -18,7 +18,6 @@ const resembles = (a, b) => a.date === b.date && a.totalCents === b.totalCents &
 export function createSpendingView({ $, store, commit, element, button, openDialog, closeDialog,
   modal, modalBody, field, choice, check, formError, formatDate, notice }) {
   let month = '';
-  let undo = null;
   let stockStatus = 'in';
   let selectedGroup = '';
   const receipts = () => store.state.spending?.receipts ?? [];
@@ -187,42 +186,6 @@ export function createSpendingView({ $, store, commit, element, button, openDial
     return current;
   }
 
-  function changeProduct(product, fields, kind, message) {
-    return commit(next => {
-      if (product) currentProduct(next, product);
-      setStock(next, fields, dayKey(), kind);
-    }, message ?? (kind === 'consume' ? 'Consumption recorded.' : 'Count saved.'));
-  }
-
-  function restoreProduct(product) {
-    if (undo?.id === product.id) undo = null;
-    commit(next => returnToStock(currentProduct(next, product)), 'Product returned to In Stock.');
-    (search.value ? search : $(stockStatus === 'in' ? 'stock-in' : 'stock-out')).focus({ preventScroll: true });
-  }
-
-  function enterReturnQuantity(product) {
-    openDialog('Return to In Stock');
-    const form = element('form');
-    form.append(element('p', product.name));
-    const quantity = field(form, `Quantity on hand (${product.unit})`, 'number');
-    quantity.required = true; quantity.min = '0.001'; quantity.max = '1000000'; quantity.step = '0.001';
-    const error = formError(form);
-    const save = element('button', 'Return to In Stock', 'primary wide');
-    save.type = 'submit';
-    form.append(save);
-    form.addEventListener('submit', event => {
-      event.preventDefault();
-      const fields = { ...product, quantity: Number(quantity.value) };
-      if (!changeProduct(product, fields, 'count', 'Product returned to In Stock.')) {
-        error.textContent = $('notice').textContent;
-        return;
-      }
-      closeDialog();
-      (search.value ? search : $('stock-out')).focus({ preventScroll: true });
-    });
-    modalBody.append(form);
-  }
-
   function countProduct() {
     openDialog('Count product');
     const form = element('form');
@@ -242,7 +205,10 @@ export function createSpendingView({ $, store, commit, element, button, openDial
       const product = products().find(item => productKey(item.name, item.unit) === key);
       const fields = { name: name.value.trim(), unit: unit.value, group: group.value || undefined,
         quantity: Number(quantity.value) };
-      if (changeProduct(product, fields, 'count')) closeDialog();
+      if (commit(next => {
+        if (product) currentProduct(next, product);
+        setStock(next, fields, dayKey());
+      }, 'Count saved.')) closeDialog();
       else error.textContent = $('notice').textContent;
     });
     modalBody.append(form);
@@ -263,9 +229,8 @@ export function createSpendingView({ $, store, commit, element, button, openDial
   function renderInventory() {
     const list = $('stock-products');
     list.replaceChildren();
-    if (undo) list.append(button('Undo last Used up', () => restoreProduct(undo), 'text-button stock-undo'));
     const query = search.value.trim().toLowerCase(), all = products();
-    const inCount = all.filter(item => item.quantity > 0).length;
+    const inCount = all.filter(isInStock).length;
     $('stock-in').textContent = `In stock · ${inCount}`;
     $('stock-out').textContent = `Out of stock · ${all.length - inCount}`;
     $('stock-in').setAttribute('aria-pressed', String(stockStatus === 'in' && !query));
@@ -276,7 +241,7 @@ export function createSpendingView({ $, store, commit, element, button, openDial
     if (groupsVisible) {
       const categories = element('div', undefined, 'stock-grid');
       STOCK_GROUPS.forEach(group => {
-        const count = all.filter(item => item.quantity > 0 && groupFor(item) === group).length;
+        const count = all.filter(item => isInStock(item) && groupFor(item) === group).length;
         categories.append(stockTile(group, group, `${count} ${count === 1 ? 'product' : 'products'}`, () => {
           selectedGroup = group; renderInventory(); $('stock-back').focus();
         }));
@@ -285,40 +250,36 @@ export function createSpendingView({ $, store, commit, element, button, openDial
       if (inCount) list.append(element('h3', 'All in stock', 'section-label'));
     }
     const visible = all.filter(item => query ? item.name.toLowerCase().includes(query) :
-      (stockStatus === 'in' ? item.quantity > 0 : item.quantity === 0) && (!selectedGroup || groupFor(item) === selectedGroup))
-      .sort((a, b) => Number(b.quantity > 0) - Number(a.quantity > 0) || a.name.localeCompare(b.name));
+      isInStock(item) === (stockStatus === 'in') && (!selectedGroup || groupFor(item) === selectedGroup))
+      .sort((a, b) => Number(isInStock(b)) - Number(isInStock(a)) || a.name.localeCompare(b.name));
     if (!visible.length) {
       list.append(element('p', query ? 'No matching products.' : 'No products here yet.', 'muted'));
       return;
     }
     const grid = element('div', undefined, 'stock-grid');
-    for (const product of visible) {
-      const tile = stockTile(groupFor(product), product.name, product.quantity ? stockLabel(product) : 'Out of stock', null, true);
+    for (const [index, product] of visible.entries()) {
+      const available = isInStock(product);
+      const detail = product.availableWithoutCount ? 'Count needed' : available ? stockLabel(product) : 'Out of stock';
+      const tile = stockTile(groupFor(product), product.name, detail, null, true);
       if (product.cycles.length) {
         const days = product.cycles.at(-1).days;
         tile.firstElementChild.append(element('small', `Last cycle: ${days} ${days === 1 ? 'day' : 'days'}`, 'stock-cycle'));
       }
-      if (product.quantity > 0) {
-        const finish = button('', () => {
-          if (!changeProduct(product, { ...product, quantity: 0 }, 'consume')) return;
-          undo = products().find(item => item.id === product.id);
-          renderInventory();
-          list.querySelector('.stock-undo')?.focus({ preventScroll: true });
-        }, 'stock-finish');
-        finish.setAttribute('aria-label', `Used up: ${product.name}`);
-        finish.title = 'Used up';
-        finish.append(icon('check'));
-        tile.classList.add('has-stock-action');
-        tile.append(finish);
-      } else {
-        const restore = button('Return to In Stock', () => {
-          if (product.beforeDepletion) restoreProduct(product);
-          else enterReturnQuantity(product);
-        }, 'stock-return');
-        restore.setAttribute('aria-label', `Return to In Stock: ${product.name}`);
-        tile.classList.add('stock-tile-empty');
-        tile.append(restore);
-      }
+      const action = available ? 'Mark out of stock' : 'Mark in stock';
+      const toggle = button('', () => {
+        commit(next => toggleStockAvailability(next, currentProduct(next, product), dayKey()),
+          available ? 'Product moved to Out of stock.' : 'Product moved to In stock.');
+        const controls = list.querySelectorAll('.stock-toggle');
+        const tab = $(stockStatus === 'in' ? 'stock-in' : 'stock-out');
+        ($(toggle.id) ?? controls[index] ?? controls[index - 1] ?? tab).focus({ preventScroll: true });
+      }, 'stock-toggle');
+      toggle.id = `stock-toggle-${product.id}`;
+      toggle.setAttribute('aria-label', `${action}: ${product.name}`);
+      toggle.title = action;
+      toggle.dataset.available = String(available);
+      toggle.append(icon('check'));
+      tile.classList.add('has-stock-action');
+      tile.append(toggle);
       grid.append(tile);
     }
     list.append(grid);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { returnToStock, saveReceipt, setStock, spendingSummary } from '../docs/src/domain.js';
+import { isInStock, returnToStock, saveReceipt, setStock, spendingSummary, toggleStockAvailability } from '../docs/src/domain.js';
 import { decodeReceipt, decodeBackup, emptyState, encodeBackup } from '../docs/src/schema.js';
 
 function receipt() {
@@ -50,4 +50,28 @@ test('returning a depleted product restores the exact count and undoes the cycle
   assert.equal(restored.quantity, 0);
   returnToStock(restored);
   assert.deepEqual(restored, previous);
+});
+
+test('the stock toggle changes availability without inventing a count for an older zero-stock product', () => {
+  const state = emptyState();
+  const date = '2026-12-08';
+  const product = setStock(state, { name: 'Milk', unit: 'carton', quantity: 0 }, date);
+  assert.equal(isInStock(product), false);
+  toggleStockAvailability(state, product, date);
+  assert.equal(isInStock(product), true);
+  assert.equal(product.quantity, 0);
+  const restored = decodeBackup(encodeBackup(state));
+  const [milk] = restored.spending.products;
+  assert.equal(isInStock(milk), true);
+  toggleStockAvailability(restored, milk, date);
+  assert.equal(isInStock(milk), false);
+  toggleStockAvailability(restored, milk, date);
+  setStock(restored, { ...milk, quantity: 2 }, date, 'purchase');
+  assert.equal(milk.quantity, 2);
+  assert.equal(milk.availableWithoutCount, undefined);
+  toggleStockAvailability(restored, milk, date);
+  assert.equal(isInStock(milk), false);
+  toggleStockAvailability(restored, milk, date);
+  assert.equal(milk.quantity, 2);
+  assert.deepEqual(milk.cycles, []);
 });

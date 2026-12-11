@@ -330,10 +330,10 @@ async function completeFromCard(row, control, removeCard, beforeSave, showCheck 
   }
 }
 
-function activityPlayButton(row, className = 'activity-play') {
+function activityPlayButton(row) {
   const play = button('', () => {
     if (activityDate === dayKey()) beginCountIn(row);
-  }, className);
+  }, 'activity-play');
   play.append(icon('play'));
   play.setAttribute('aria-label', `Start timer: ${row.activity.title}`);
   return play;
@@ -344,7 +344,7 @@ function completionButton(row, className = 'activity-complete', removeCard = tru
     await completeFromCard(row, toggle, removeCard, beforeSave);
   }, className);
   toggle.id = `activity-complete-${row.activity.id}`;
-  toggle.append(icon(row.done ? 'check' : 'circle'));
+  toggle.append(icon('check'));
   toggle.setAttribute('aria-label', `${row.done ? 'Mark pending' : 'Mark complete'}: ${row.activity.title}`);
   return toggle;
 }
@@ -354,20 +354,25 @@ function renderMealCard({ meal, cook, eat, completionStep, done }, isToday, time
   card.dataset.meal = meal.toLowerCase();
   card.setAttribute('aria-label', meal);
   const steps = element('div', undefined, 'meal-steps');
+  const cookingActive = isToday && timer?.activityId === cook.activity.id && timer.occurrenceDate === cook.date;
+  const canPlay = isToday && !done && !cook.done && !cook.schedule?.protected && cook.schedule?.minutes && !cookingActive;
+  const completion = completionStep && (isToday || completionStep.done)
+    ? completionButton(completionStep, 'activity-complete', true, !done && cookingActive ? () => stopTimer(timer.id) : undefined)
+    : null;
+  card.classList.toggle('is-done', done);
+  steps.classList.toggle('has-check', Boolean(completion));
+  steps.classList.toggle('has-play', Boolean(canPlay));
   for (const [row, cooking] of [[cook, true], [eat, false]]) {
-    const finishesMeal = completionStep === row;
+    const primary = completionStep === row;
     const step = element('div', undefined, cooking ? 'meal-step meal-cook' : 'meal-step meal-eat');
-    const active = isToday && timer?.activityId === row.activity.id && timer.occurrenceDate === row.date;
-    const canPlay = isToday && cooking && !done && !row.done && !row.schedule?.protected && row.schedule?.minutes && !active;
-    const cookTimerActive = !cooking && finishesMeal && timer?.activityId === cook.activity.id && timer.occurrenceDate === cook.date;
-    const completion = (isToday || row.done) && !canPlay && tracksCompletion(row) ? completionButton(row, 'meal-control', finishesMeal,
-      !row.done && (active || cookTimerActive) ? () => stopTimer(timer.id) : undefined) : null;
+    const active = cooking && cookingActive;
+    const canComplete = isToday && !row.done && (tracksCompletion(row) || (cooking && canPlay));
     const detail = button('', () => {
-      if (canPlay) completeFromCard(row, detail, finishesMeal, undefined, false);
-      else if (completion && !row.done) completion.click();
-      else activityDetails(row.activity.id, row.date);
+      if (canComplete && primary && completion) completion.click();
+      else if (canComplete) completeFromCard(row, detail, false, active ? () => stopTimer(timer.id) : undefined, false);
+      else activityDetails(row.activity.id, row.date, !primary && row.done ? row : null);
     }, 'meal-step-detail');
-    if ((canPlay || completion) && !row.done) detail.setAttribute('aria-label', `Mark complete: ${row.activity.title}`);
+    if (canComplete) detail.setAttribute('aria-label', `Mark complete: ${row.activity.title}`);
     const art = element('img', undefined, 'meal-step-art');
     art.src = cooking ? './assets/activity-cook.webp' : './assets/activity-meal.webp';
     art.alt = ''; art.loading = 'lazy'; art.decoding = 'async';
@@ -377,11 +382,11 @@ function renderMealCard({ meal, cook, eat, completionStep, done }, isToday, time
       element('span', row.activity.archivedOn ? meta : row.done ? [meta, 'Done'].filter(Boolean).join(' · ') : active ? 'Timer active' : meta));
     detail.append(art, text);
     step.append(detail);
-    if (canPlay) step.append(activityPlayButton(row, 'meal-control'));
-    else if (completion) step.append(completion);
     steps.append(step);
   }
   card.append(steps);
+  if (completion) card.append(completion);
+  if (canPlay) card.append(activityPlayButton(cook));
   return card;
 }
 
@@ -555,7 +560,7 @@ function renderCalendar() {
     const tile = button(String(Number(date.slice(-2))), () => {
       calendarDate = date;
       renderCalendar();
-      grid.querySelector('[aria-pressed="true"]').focus();
+      grid.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
     }, 'calendar-day');
     const count = dates.get(date)?.length ?? 0;
     const eventCount = events.get(date)?.length ?? 0;
@@ -942,7 +947,7 @@ async function renderInsights(focusMonthButton) {
   horizontalBars(todayChart, [
     { label: 'Completed', value: daily.done, text: String(daily.done) },
     { label: 'Remaining', value: daily.due - daily.done, text: String(daily.due - daily.done) }
-  ]);
+  ], 'Status', 'Activities', true);
   result.append(todayChart);
   const monthControl = monthlyChart(result, month, currentMonth, monthlyRecords, focusMonthButton);
   timeChart(result, state, today);
@@ -955,22 +960,52 @@ async function renderInsights(focusMonthButton) {
   monthControl?.focus({ preventScroll: true });
 }
 
-function horizontalBars(parent, entries) {
+const chartNumber = new Intl.NumberFormat('en', { maximumFractionDigits: 3 });
+
+function chartTicks(max, wholeNumbers) {
+  const target = max / 4;
+  const magnitude = 10 ** Math.floor(Math.log10(target));
+  const step = Math.max(wholeNumbers ? 1 : 0.001,
+    [1, 2, 5, 10].find(factor => factor * magnitude >= target) * magnitude);
+  const count = Math.ceil(max / step);
+  return Array.from({ length: count + 1 }, (_, index) => index * step);
+}
+
+function valueAxis(ticks, className) {
+  const axis = element('div', undefined, className);
+  axis.setAttribute('aria-hidden', 'true');
+  for (const [index, value] of ticks.entries()) {
+    const mark = element('span', chartNumber.format(value));
+    mark.style.setProperty('--position', `${index / (ticks.length - 1) * 100}%`);
+    axis.append(mark);
+  }
+  return axis;
+}
+
+function horizontalBars(parent, entries, labelAxis, units, wholeNumbers = false) {
+  const max = entries.reduce((largest, entry) => Math.max(largest, entry.value), wholeNumbers ? 1 : 0.01);
+  const ticks = chartTicks(max, wholeNumbers);
+  const ceiling = ticks.at(-1);
+  const chart = element('div', undefined, 'insight-horizontal');
+  chart.style.setProperty('--grid-step', `${100 / (ticks.length - 1)}%`);
   const list = element('ul', undefined, 'insight-bars');
   list.setAttribute('role', 'list');
-  const max = entries.reduce((largest, entry) => Math.max(largest, entry.value), 1);
   for (const { label, value, text, category } of entries) {
     const item = element('li');
     if (category) item.dataset.category = category;
+    const caption = element('div', undefined, 'insight-bar-label');
+    caption.append(element('span', label), element('strong', text));
     const track = element('div', undefined, 'insight-track');
     track.setAttribute('aria-hidden', 'true');
     const fill = element('span');
-    fill.style.width = `${value / max * 100}%`;
+    fill.style.width = `${value / ceiling * 100}%`;
     track.append(fill);
-    item.append(element('span', label), element('strong', text), track);
+    item.append(caption, track);
     list.append(item);
   }
-  parent.append(list);
+  chart.append(element('p', labelAxis, 'insight-label-axis'), list,
+    valueAxis(ticks, 'insight-value-x'), element('p', units, 'insight-x-title'));
+  parent.append(chart);
 }
 
 function monthlyChart(parent, month, currentMonth, records, focusDirection) {
@@ -992,23 +1027,32 @@ function monthlyChart(parent, month, currentMonth, records, focusDirection) {
   header.append(previous, heading, next);
   const days = monthlyCompletionCounts(records, month);
   const max = days.reduce((largest, day) => Math.max(largest, day.done), 1);
+  const ticks = chartTicks(max, true);
+  const ceiling = ticks.at(-1);
+  const plot = element('div', undefined, 'insight-month-plot');
+  plot.style.setProperty('--grid-step', `${100 / (ticks.length - 1)}%`);
+  plot.style.setProperty('--day-count', String(days.length));
   const list = element('ol', undefined, 'insight-days');
   list.setAttribute('role', 'list');
-  for (const { date, done } of days) {
+  const dayAxis = element('div', undefined, 'insight-day-axis');
+  dayAxis.setAttribute('aria-hidden', 'true');
+  for (const [index, { date, done }] of days.entries()) {
     const item = element('li');
-    const count = element('span', String(done), 'insight-day-count');
-    const track = element('span', undefined, 'insight-day-track');
-    track.setAttribute('aria-hidden', 'true');
-    const fill = element('span');
-    fill.style.height = `${done / max * 100}%`;
-    track.append(fill);
-    const day = element('span', String(Number(date.slice(8))));
-    item.append(element('span', `${formatDate(date)}: ${done} completed`, 'sr-only'), count, track, day);
-    count.setAttribute('aria-hidden', 'true');
-    day.setAttribute('aria-hidden', 'true');
+    const description = `${formatDate(date)}: ${done} completed`;
+    item.title = description;
+    const fill = element('span', undefined, 'insight-day-bar');
+    fill.style.height = `${done / ceiling * 100}%`;
+    fill.setAttribute('aria-hidden', 'true');
+    item.append(element('span', description, 'sr-only'), fill);
     list.append(item);
+    if (index === 0 || ((index + 1) % 5 === 0 && index < days.length - 2) || index === days.length - 1) {
+      const label = element('span', String(index + 1));
+      label.style.gridColumn = String(index + 1);
+      dayAxis.append(label);
+    }
   }
-  figure.append(header, element('p', 'Activities completed by day', 'hint'), list);
+  plot.append(valueAxis(ticks, 'insight-value-y'), list, dayAxis, element('p', 'Day of month', 'insight-x-title'));
+  figure.append(header, element('p', 'Activities completed', 'insight-label-axis'), plot);
   parent.append(figure);
   if (focusDirection < 0) return previous.disabled ? next : previous;
   if (focusDirection > 0) return next.disabled ? previous : next;
@@ -1032,8 +1076,8 @@ function timeChart(parent, state, today) {
       return;
     }
     horizontalBars(values, totals.map(({ title, category, durationMs }) => ({
-      label: title, category, value: durationMs, text: durationMs < 6000 ? '< 0.1 min' : `${minutes.format(durationMs / 60000)} min`
-    })));
+      label: title, category, value: durationMs / 60000, text: durationMs < 6000 ? '< 0.1 min' : `${minutes.format(durationMs / 60000)} min`
+    })), 'Activity', 'Minutes');
   }
   for (const [period, label] of periods) {
     const control = button(label, () => { timePeriod = period; display(); });
@@ -1557,7 +1601,6 @@ $('activity-done-toggle').addEventListener('click', () => showActivityStatus(tru
 $('calendar-today').addEventListener('click', () => { calendarDate = dayKey(); renderCalendar(); });
 $('calendar-prev').addEventListener('click', () => moveCalendarMonth(-1));
 $('calendar-next').addEventListener('click', () => moveCalendarMonth(1));
-$('calendar-birthdays').addEventListener('click', showBirthdays);
 $('birthday-banner').addEventListener('click', async () => {
   const date = $('birthday-banner').dataset.date;
   if (!validDay(date)) return;

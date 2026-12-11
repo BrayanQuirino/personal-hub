@@ -183,7 +183,8 @@ export function createReceiptSync({ store, commit, notice }) {
         const matching = (state, item) => state.spending?.products.find(product => productKey(product.name, product.unit) === productKey(item.name, item.unit));
         const actionable = (state, item) => {
           const product = matching(state, item);
-          return product && (product.quantity === item.remaining || (product.updated <= item.date && product.quantity === item.before));
+          return product && !product.availableWithoutCount &&
+            (product.quantity === item.remaining || (product.updated <= item.date && product.quantity === item.before));
         };
         if (pending(store.state).some(item => actionable(store.state, item))) commit(next => {
           for (const item of pending(next)) {
