@@ -1,6 +1,66 @@
 let audio = null;
 let wakeLock = null;
 
+// WebKit can retain a zoomed visual viewport after rotating an unzoomed iPhone.
+export function repairIPhoneRotationZoom() {
+  const viewport = window.visualViewport;
+  const meta = document.querySelector('meta[name="viewport"]');
+  if (!viewport || !meta || !/iPhone|iPod/i.test(navigator.userAgent)) return;
+
+  const settings = meta.content;
+  const normalScale = scale => Math.abs(scale - 1) <= 0.03;
+  const editing = () => document.activeElement?.matches('input, textarea, select, [contenteditable="true"]');
+  let lastScale = viewport.scale, rotating = false, pinching = false;
+  let scaleTimer, rotationTimer, restoreTimer;
+
+  function restore() {
+    clearTimeout(restoreTimer);
+    if (meta.content !== settings) meta.content = settings;
+    rotating = false;
+    lastScale = viewport.scale;
+  }
+
+  viewport.addEventListener('resize', () => {
+    if (rotating) return;
+    clearTimeout(scaleTimer);
+    scaleTimer = setTimeout(() => { lastScale = viewport.scale; }, 200);
+  });
+  window.addEventListener('touchstart', event => {
+    if (event.touches.length < 2) return;
+    pinching = true;
+    if (rotating) {
+      clearTimeout(rotationTimer);
+      restore();
+    }
+  }, { passive: true });
+  function endPinch(event) {
+    if (!pinching || event.touches.length >= 2) return;
+    pinching = false;
+    lastScale = viewport.scale;
+  }
+  window.addEventListener('touchend', endPinch, { passive: true });
+  window.addEventListener('touchcancel', endPinch, { passive: true });
+
+  function onRotation() {
+    clearTimeout(scaleTimer);
+    clearTimeout(rotationTimer);
+    if (meta.content !== settings) restore();
+    const shouldRepair = normalScale(lastScale) && !pinching && !editing();
+    rotating = true;
+    rotationTimer = setTimeout(() => {
+      if (!shouldRepair || pinching || editing() || viewport.scale <= 1.03) {
+        restore();
+        return;
+      }
+      // Reapply the initial scale once, then restore unrestricted user zoom.
+      meta.content = `${settings}, maximum-scale=1`;
+      restoreTimer = setTimeout(restore, 100);
+    }, 450);
+  }
+  if ('onorientationchange' in window) window.addEventListener('orientationchange', onRotation);
+  else window.screen.orientation?.addEventListener('change', onRotation);
+}
+
 export async function enableAudio(preview = true, recover = false) {
   const Audio = window.AudioContext || window.webkitAudioContext;
   if (!Audio) throw new Error('Sound is unavailable in this browser. Use a native timer.');

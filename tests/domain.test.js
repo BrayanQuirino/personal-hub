@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addBirthdays, addRoutinePlan, applyTimedRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, dayKey, addDays, installMealRoutine, installWeeklyRoutine, startActivityTimer, timeAtEnd, validDay, saveActivity, isDue, rowsForDate, toggleCompletion,
-  toggleArchive, createTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, activityTimeTotals, monthlyCompletionCounts, periodStats, enableMealCompletion, installMealPrep, installAcademyRoutine, installDailyLearning, dueActivityAlarms, tracksCompletion } from '../docs/src/domain.js';
+  toggleArchive, makeCompletion, createTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, activityTimeTotals, monthlyCompletionCounts, periodStats, enableMealCompletion, installMealPrep, installAcademyRoutine, installDailyLearning, dueActivityAlarms, tracksCompletion } from '../docs/src/domain.js';
 import { decodeBackup, emptyState, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan, validateState } from '../docs/src/schema.js';
 
 const stamp = (date, time = '12:00:00') => new Date(`${date}T${time}`).getTime();
@@ -34,6 +34,30 @@ test('monthly completion bars include zero days and use the local completion dat
   assert.equal(bars.length, 29);
   assert.deepEqual(bars[1], { date: '2028-02-02', done: 2 });
   assert.deepEqual(bars[28], { date: '2028-02-29', done: 0 });
+});
+
+test('time totals use the planned duration only for completions with no measured time', () => {
+  const state = emptyState();
+  const scheduled = '2026-12-06', today = '2026-12-08';
+  saveActivity(state, { title: 'Reading', details: '', category: 'Learning', frequency: 'daily',
+    startDate: scheduled, minutes: 20 }, undefined, scheduled, stamp(scheduled));
+  const [activity] = state.activities;
+  const historical = makeCompletion(activity, scheduled, stamp(today));
+  delete historical.plannedMinutes;
+  state.completions.push(historical, makeCompletion(activity, '2026-12-07', stamp(today), true),
+    makeCompletion(activity, today, stamp(today)));
+  state.timer = createTimer(activity, '2026-12-07', 20, stamp('2026-12-07'));
+  finishTimer(state, stamp('2026-12-07', '12:05:00'));
+  state.timer = createTimer(activity, today, 20, stamp(today));
+  finishTimer(state, stamp(today, '12:07:00'));
+  const restored = decodeBackup(encodeBackup(state));
+  assert.equal(restored.completions.at(-1).plannedMinutes, 20);
+  assert.equal(restored.completions[1].timerUsed, true);
+  assert.equal(activityTimeTotals(restored, 'week', today)[0].durationMs, 32 * 60000);
+  assert.equal(periodStats(restored, 'day', today, today).minutes, 27);
+  assert.equal(periodStats(restored, 'month', today, today).minutes, 32);
+  toggleCompletion(restored, activity.id, scheduled, stamp(today));
+  assert.equal(activityTimeTotals(restored, 'year', today)[0].durationMs, 12 * 60000);
 });
 test('activity alarms offer two postponements and stop at the scheduled time', () => {
   const date = '2026-12-09';

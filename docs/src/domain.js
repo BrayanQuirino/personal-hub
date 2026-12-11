@@ -550,15 +550,24 @@ export function toggleArchive(state, id, today = dayKey()) {
 }
 
 export function toggleCompletion(state, activityId, date, now = Date.now()) {
-  const index = state.completions.findIndex(item => item.activityId === activityId && item.date === date);
-  if (index >= 0) { state.completions.splice(index, 1); return; }
   const activity = state.activities.find(item => item.id === activityId);
   if (!activity) throw new Error('Activity no longer exists.');
-  state.completions.push(makeCompletion(activity, date, now));
+  saveCompletion(state, makeCompletion(activity, date, now));
 }
 
-export function makeCompletion(activity, date, now = Date.now()) {
-  return { id: uid(), activityId: activity.id, date, completedAt: now, title: activity.title, category: activity.category };
+export function saveCompletion(state, record, checked) {
+  const index = state.completions.findIndex(item => item.activityId === record.activityId && item.date === record.date);
+  if (checked ?? (index < 0)) {
+    if (index < 0) state.completions.push(record);
+  } else if (index >= 0) {
+    state.completions.splice(index, 1);
+  }
+}
+
+export function makeCompletion(activity, date, now = Date.now(), timerUsed = false) {
+  const plannedMinutes = scheduleOn(activity, date)?.minutes;
+  return { id: uid(), activityId: activity.id, date, completedAt: now, title: activity.title, category: activity.category,
+    ...(plannedMinutes === undefined ? {} : { plannedMinutes }), ...(timerUsed ? { timerUsed: true } : {}) };
 }
 
 export function createTimer(activity, occurrenceDate, minutes, now = Date.now()) {
@@ -646,17 +655,32 @@ export function periodBounds(period, selectedDate, today = dayKey()) {
   return { start, end };
 }
 
+function visitActivityTime(state, start, end, visit) {
+  const measured = new Set();
+  for (const session of state.sessions) {
+    measured.add(`${session.activityId}/${session.occurrenceDate ?? session.date}`);
+    if (session.date >= start && session.date <= end) visit(session, session.date, session.durationMs);
+  }
+  const activities = new Map(state.activities.map(activity => [activity.id, activity]));
+  for (const completion of state.timeCompletions ?? state.completions ?? []) {
+    const date = dayKey(new Date(completion.completedAt));
+    if (date < start || date > end || completion.timerUsed || measured.has(`${completion.activityId}/${completion.date}`)) continue;
+    const activity = activities.get(completion.activityId);
+    const minutes = completion.plannedMinutes ?? (activity && scheduleOn(activity, completion.date)?.minutes);
+    if (minutes) visit(completion, date, minutes * 60000);
+  }
+}
+
 export function activityTimeTotals(state, period, date = dayKey()) {
   const { start, end } = periodBounds(period, date, date);
   const activities = new Map(state.activities.map(activity => [activity.id, activity]));
   const totals = new Map();
-  for (const session of state.sessions) {
-    if (session.date < start || session.date > end) continue;
-    const { title, category } = activities.get(session.activityId) ?? session;
-    const total = totals.get(session.activityId) ?? { title, category, durationMs: 0 };
-    total.durationMs += session.durationMs;
-    totals.set(session.activityId, total);
-  }
+  visitActivityTime(state, start, end, (record, _date, durationMs) => {
+    const { title, category } = activities.get(record.activityId) ?? record;
+    const total = totals.get(record.activityId) ?? { title, category, durationMs: 0 };
+    total.durationMs += durationMs;
+    totals.set(record.activityId, total);
+  });
   return [...totals.values()].sort((a, b) => b.durationMs - a.durationMs || a.title.localeCompare(b.title));
 }
 
@@ -699,9 +723,10 @@ export function periodStats(state, period, selectedDate, today = dayKey()) {
     due += cards.length;
     done += completedCount;
   }
-  const sessions = state.sessions.filter(session => session.date >= start && session.date <= end);
-  for (const session of sessions) {
-    buckets[bucketIndex(session.date)].minutes += session.durationMs / 60000;
-  }
-  return { start, end, due, done, minutes: sessions.reduce((sum, item) => sum + item.durationMs / 60000, 0), buckets, categories };
+  let durationMs = 0;
+  visitActivityTime(state, start, end, (_record, date, duration) => {
+    buckets[bucketIndex(date)].minutes += duration / 60000;
+    durationMs += duration;
+  });
+  return { start, end, due, done, minutes: durationMs / 60000, buckets, categories };
 }

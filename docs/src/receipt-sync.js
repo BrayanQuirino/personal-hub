@@ -63,13 +63,19 @@ export function createReceiptSync({ store, commit, notice }) {
                 !item.text.trim() || item.text.length > 240) throw new Error('Invalid shared list item.');
             itemIds.add(item.id);
           }
+          const removed = list.removedItemIds;
+          if (removed !== undefined && (!Array.isArray(removed) || removed.length > 200 ||
+              new Set(removed).size !== removed.length || removed.some(id => !validId(id) || itemIds.has(id)))) {
+            throw new Error('Invalid removed shared list items.');
+          }
         }
         const findList = (state, list) => (state.lists ?? []).find(existing => existing.id === list.id) ??
           (state.lists ?? []).find(existing => existing.title.trim().toLowerCase() === list.title.trim().toLowerCase());
         const hasItem = (list, id) => list.purchasedIds?.includes(id) || list.items.some(saved => saved.id === id);
         const needsSync = state => feed.lists.some(list => {
           const existing = findList(state, list);
-          return !existing || list.items.some(item => !hasItem(existing, item.id));
+          return !existing || list.items.some(item => !hasItem(existing, item.id)) ||
+            existing.items.some(item => list.removedItemIds?.includes(item.id));
         });
         if (needsSync(store.state)) commit(next => {
           initializeChecklists(next);
@@ -79,6 +85,7 @@ export function createReceiptSync({ store, commit, notice }) {
               existing = { id: list.id, title: list.title.trim(), items: [] };
               next.lists.push(existing);
             }
+            if (list.removedItemIds?.length) existing.items = existing.items.filter(item => !list.removedItemIds.includes(item.id));
             for (const item of list.items) {
               if (!hasItem(existing, item.id))
                 existing.items.push({ id: item.id, text: item.text.trim(), checked: false });

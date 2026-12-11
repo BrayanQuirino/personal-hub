@@ -401,13 +401,13 @@
 .meal-step-copy{min-width:0;display:grid;gap:2px;line-height:1.15;overflow-wrap:anywhere}
 .meal-step-copy strong{font-size:clamp(11px,3.6vw,16px)}
 .meal-step-copy span{font-size:11px;font-variant-numeric:tabular-nums}
-.stock-tile{position:relative;display:grid;grid-template-rows:minmax(0,1fr);aspect-ratio:1;align-self:start;width:100%;min-width:0;min-height:0;padding:0;border-radius:16px;text-align:left;background:#24496b;color:#fff}
-.stock-tile-body{display:grid;grid-template-rows:minmax(0,1fr) auto auto;gap:3px;min-width:0;min-height:0;padding:8px}
+.stock-tile{position:relative;display:grid;grid-template-rows:minmax(min-content,1fr);aspect-ratio:1;align-self:start;width:100%;min-width:0;min-height:min-content;padding:0;border-radius:16px;text-align:left;background:#24496b;color:#fff}
+.stock-tile-body{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(44px,1fr) auto auto;gap:3px;min-width:0;padding:8px;overflow-wrap:anywhere}
 .stock-tile[data-group="Pantry"]{background:#694322}
 .stock-tile[data-group="Produce"]{background:#18543c}
 .stock-tile[data-group="Household"]{background:#503674}
 .stock-art{width:100%;height:100%;min-height:0;object-fit:contain}
-.stock-tile strong{font-size:15px;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.stock-tile strong{font-size:clamp(13px,3.7vw,15px);line-height:1.2}
 .stock-count{font-size:12px}
 .stock-quantity{font:700 clamp(14px,3vw,19px)/1.15 var(--numbers);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .stock-tile.has-stock-action .stock-art{width:calc(100% - 40px)}

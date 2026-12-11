@@ -240,7 +240,12 @@ export function validateState(input) {
   const completions = input.completions.map(item => {
     const base = record(item);
     requireValue(validDay(item.date) && timestamp(item.completedAt), 'completion.');
-    return { ...base, date: item.date, completedAt: item.completedAt };
+    requireValue(item.plannedMinutes === undefined ||
+      (Number.isInteger(item.plannedMinutes) && number(item.plannedMinutes, 1, 1440)), 'completion duration.');
+    requireValue(item.timerUsed === undefined || item.timerUsed === true, 'completion timer.');
+    return { ...base, date: item.date, completedAt: item.completedAt,
+      ...(item.plannedMinutes === undefined ? {} : { plannedMinutes: item.plannedMinutes }),
+      ...(item.timerUsed ? { timerUsed: true } : {}) };
   });
   requireValue(unique(completions, item => item.id) && unique(completions, item => `${item.activityId}/${item.date}`), 'duplicate completions.');
   const sessions = input.sessions.map(item => {

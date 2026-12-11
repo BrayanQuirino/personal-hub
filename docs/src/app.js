@@ -1,10 +1,10 @@
-import { addBirthdays, addDays, addRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, CATEGORIES, installWeeklyRoutine, installAcademyRoutine, installDailyLearning, MAX_REPEAT_DAYS, dayKey, parseDay, validDay, scheduleOn, rowsForDate, saveActivity, toggleCompletion, toggleArchive,
-  applyTimedRoutinePlan, initializeChecklists, isGroceryList, saveChecklist, saveChecklistItem, installMealRoutine, installMealPrep, enableMealCompletion, tracksCompletion, activityCards, makeCompletion, startActivityTimer, timeAtEnd, elapsedMs, pauseTimer, resumeTimer, finishTimer, activityTimeTotals, monthlyCompletionCounts, periodStats, uid } from './domain.js';
+import { addBirthdays, addDays, addRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, CATEGORIES, installWeeklyRoutine, installAcademyRoutine, installDailyLearning, MAX_REPEAT_DAYS, dayKey, parseDay, validDay, scheduleOn, rowsForDate, saveActivity, toggleArchive,
+  applyTimedRoutinePlan, initializeChecklists, isGroceryList, saveChecklist, saveChecklistItem, installMealRoutine, installMealPrep, enableMealCompletion, tracksCompletion, activityCards, makeCompletion, saveCompletion, startActivityTimer, timeAtEnd, elapsedMs, pauseTimer, resumeTimer, finishTimer, activityTimeTotals, monthlyCompletionCounts, periodBounds, periodStats, uid } from './domain.js';
 import { MAX_BACKUP_BYTES, decodeBackup, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan } from './schema.js';
 import { INDEXED_STATE_KEY, STORAGE_KEY } from './storage.js';
 import { COMPLETIONS_CHANGED_KEY, openCompletionStorage } from './completion-storage.js';
 import { enableAudio, audioReady, playChime, setKeepAwake, shortcutURL, downloadText, getApproximateLocation,
-  enableActivityAlarmAudio, resumeActivityAlarmAudio } from './platform.js';
+  enableActivityAlarmAudio, resumeActivityAlarmAudio, repairIPhoneRotationZoom } from './platform.js';
 import { createActivityAlarms } from './activity-alarms.js';
 import { clearAppleWeather, createWeatherClient, DEFAULT_WEATHER_LOCATION, readAppleWeather, saveAppleWeather, weatherDescription } from './weather.js';
 import { activityArt, icon } from './activity-icons.js';
@@ -119,9 +119,13 @@ async function completionsFor(state, first, last = first, carryOver = false, inc
   return history.read(store.generation, first, last, additional);
 }
 
-async function setActivityCompleted(row, checked) {
+async function setActivityCompleted(row, checked, timerUsed = false) {
+  const timer = store.state.timer;
+  const matchingTimer = timer?.activityId === row.activity.id && timer.occurrenceDate === row.date;
+  if (checked && matchingTimer && !stopTimer(timer.id)) return false;
+  const record = makeCompletion(row.activity, row.date, Date.now(), checked && (timerUsed || matchingTimer));
   if (!store.generation) {
-    const saved = commit(next => toggleCompletion(next, row.activity.id, row.date), checked ? 'Activity completed.' : 'Activity marked pending.');
+    const saved = commit(next => saveCompletion(next, record, checked), checked ? 'Activity completed.' : 'Activity marked pending.');
     await render();
     return saved;
   }
@@ -129,7 +133,7 @@ async function setActivityCompleted(row, checked) {
   try {
     if (!history) throw new Error('Activity history is unavailable on this device.');
     const generation = store.generation;
-    await history.change(generation, makeCompletion(row.activity, row.date), checked);
+    await history.change(generation, record, checked);
     if (store.generation !== generation) throw new Error('Your data was restored in another window. Try the change again.');
     activityAlarms.invalidate();
     try { browserStorage.setItem(COMPLETIONS_CHANGED_KEY, uid()); } catch { /* Other tabs can reload from IndexedDB. */ }
@@ -272,6 +276,8 @@ async function completeFromCard(row, control, removeCard, beforeSave, showCheck 
   const positions = departing && !reducedMotion ? new Map([...list.children].filter(card => card.dataset.cardKey)
     .map(card => [card.dataset.cardKey, card.getBoundingClientRect()])) : null;
   const date = activityDate;
+  const timer = store.state.timer;
+  const timerUsed = timer?.activityId === row.activity.id && timer.occurrenceDate === row.date;
   control.disabled = true;
   cardCompletionInProgress = true;
   pendingWrites++;
@@ -302,7 +308,7 @@ async function completeFromCard(row, control, removeCard, beforeSave, showCheck 
       return;
     }
     cardExitDate = null;
-    const saved = await setActivityCompleted(row, !row.done);
+    const saved = await setActivityCompleted(row, !row.done, timerUsed);
     if (saved && positions && view === 'today' && activityDate === date) {
       for (const card of list.children) {
         const previous = positions.get(card.dataset.cardKey);
@@ -409,7 +415,7 @@ function renderProtectedActivity(row, isToday) {
   return card;
 }
 
-async function navigate(next) {
+async function navigate(next, focusCalendarDay = false) {
   cancelCountIn();
   view = next;
   if (next === 'today') { activityDate = dayKey(); showingDone = false; }
@@ -417,11 +423,16 @@ async function navigate(next) {
   document.querySelectorAll('[data-view]').forEach(node => {
     if (node.dataset.view === next) node.setAttribute('aria-current', 'page'); else node.removeAttribute('aria-current');
   });
-  if (next === 'lists' && store.state.lists === undefined && !store.fault) commit(initializeChecklists, '');
+  if (next === 'calendar') {
+    ++agendaRender;
+    renderCalendar();
+  } else if (next === 'lists' && store.state.lists === undefined && !store.fault) commit(initializeChecklists, '');
   else await render();
+  if (view !== next) return;
   const content = $('content');
   content.scrollTop = 0;
-  content.focus({ preventScroll: true });
+  const target = focusCalendarDay ? $('calendar-days').querySelector('[aria-pressed="true"]') : content;
+  (target ?? content).focus({ preventScroll: true });
 }
 
 async function moveActivityDay(offset) {
@@ -888,7 +899,7 @@ function renderTimer() {
 
 function tick() {
   if (updatePending && !document.hidden && !modal.open && !activityAlarms.isOpen && !pendingWrites && $('ambient').hidden &&
-      $('activity-count-in').hidden && !store.fault) {
+      $('activity-count-in').hidden && !store.fault && Date.now() - lastInteraction >= 1000) {
     updatePending = false;
     window.location.reload();
     return;
@@ -925,12 +936,17 @@ async function renderInsights(focusMonthButton) {
   const month = insightMonth && insightMonth <= currentMonth ? insightMonth : currentMonth;
   const first = new Date(`${month}-01T00:00:00`);
   const next = new Date(first.getFullYear(), first.getMonth() + 1, 1);
-  let completions, monthlyRecords;
+  const yearStart = `${year}-01-01`;
+  const weekStart = periodBounds('week', today, today).start;
+  const timeStart = weekStart < yearStart ? weekStart : yearStart;
+  let completions, timeCompletions, monthlyRecords;
   try {
     if (store.generation && !history) throw new Error('Activity history is unavailable on this device.');
-    [completions, monthlyRecords] = await Promise.all([
-      completionsFor(state, `${year}-01-01`, today),
-      store.generation ? history.readCompletedBetween(store.generation, first.getTime(), next.getTime()) : state.completions
+    [completions, timeCompletions, monthlyRecords] = await Promise.all([
+      completionsFor(state, yearStart, today),
+      store.generation ? history.readCompletedBetween(store.generation, new Date(`${timeStart}T00:00:00`).getTime(),
+        new Date(`${addDays(today, 1)}T00:00:00`).getTime()) : state.completions,
+      month !== currentMonth && store.generation ? history.readCompletedBetween(store.generation, first.getTime(), next.getTime()) : null
     ]);
   }
   catch (failure) {
@@ -940,7 +956,7 @@ async function renderInsights(focusMonthButton) {
   if (view !== 'insights' || renderId !== insightsRender) return;
   const scrollTop = $('content').scrollTop;
   const result = element('div');
-  const activityState = { ...state, completions };
+  const activityState = { ...state, completions, timeCompletions };
   const daily = periodStats(activityState, 'day', today, today);
   const todayChart = element('figure', undefined, 'chart-card');
   todayChart.append(element('h2', 'Today'));
@@ -949,8 +965,8 @@ async function renderInsights(focusMonthButton) {
     { label: 'Remaining', value: daily.due - daily.done, text: String(daily.due - daily.done) }
   ], 'Status', 'Activities', true);
   result.append(todayChart);
-  const monthControl = monthlyChart(result, month, currentMonth, monthlyRecords, focusMonthButton);
-  timeChart(result, state, today);
+  const monthControl = monthlyChart(result, month, currentMonth, monthlyRecords ?? timeCompletions, focusMonthButton);
+  timeChart(result, activityState, today);
   categoryPie(result, daily, 'Today by category');
   for (const [period, title] of [['month', 'This month'], ['year', 'This year']]) {
     categoryPie(result, periodStats(activityState, period, today, today), title);
@@ -1601,12 +1617,12 @@ $('activity-done-toggle').addEventListener('click', () => showActivityStatus(tru
 $('calendar-today').addEventListener('click', () => { calendarDate = dayKey(); renderCalendar(); });
 $('calendar-prev').addEventListener('click', () => moveCalendarMonth(-1));
 $('calendar-next').addEventListener('click', () => moveCalendarMonth(1));
-$('birthday-banner').addEventListener('click', async () => {
+$('birthday-banner').addEventListener('click', () => {
+  lastInteraction = Date.now();
   const date = $('birthday-banner').dataset.date;
   if (!validDay(date)) return;
   calendarDate = date;
-  await navigate('calendar');
-  $('calendar-days').querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+  navigate('calendar', true);
 });
 $('list-add').addEventListener('click', () => checklistEditor());
 $('settings-open').addEventListener('click', () => settings());
@@ -1660,6 +1676,7 @@ if (!store.fault && (!store.state.weeklyRoutineInstalled || !store.state.dailyBa
   }
 } else render();
 openPreparedRoutine();
+repairIPhoneRotationZoom();
 tick(); registerOffline(); refreshWeather(); syncReceipts();
 if (store.state.settings.keepAwake) applyWakeLock();
 setInterval(() => { if (!document.hidden) tick(); }, 1000);

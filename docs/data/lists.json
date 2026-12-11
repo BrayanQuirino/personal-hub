@@ -5,31 +5,14 @@
     {
       "id": "chat-list-notes",
       "title": "Notes",
-      "items": [
-        {
-          "id": "chat-note-activity-time-totals",
-          "text": "Show cumulative time spent on each timed activity by week, month and year, using recorded activity sessions (e.g., three 15-minute reading sessions = 45 minutes this week)."
-        },
-        {
-          "id": "chat-note-inventory-responsive",
-          "text": "Make inventory cards responsive and consistent with activity card dimensions, especially in landscape mode."
-        },
-        {
-          "id": "chat-note-birthday-banner",
-          "text": "Increase the size of the birthday notification banner at the top center of the app."
-        },
-        {
-          "id": "chat-note-inventory-icons",
-          "text": "Replace generic inventory icons with item-specific icons matching the style of the existing inventory illustrations."
-        },
-        {
-          "id": "chat-note-monthly-completions",
-          "text": "Add a monthly bar chart in Insights showing the number of completed activities per day, immediately after the Today bar chart."
-        },
-        {
-          "id": "chat-note-remove-status-label",
-          "text": "Remove the transient activity status label (e.g., “Activity marked pending”) without affecting activity functionality."
-        }
+      "items": [],
+      "removedItemIds": [
+        "chat-note-activity-time-totals",
+        "chat-note-inventory-responsive",
+        "chat-note-birthday-banner",
+        "chat-note-inventory-icons",
+        "chat-note-monthly-completions",
+        "chat-note-remove-status-label"
       ]
     },
     {
