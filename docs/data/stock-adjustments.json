@@ -33,6 +33,54 @@
       "unit": "unit",
       "before": 1,
       "remaining": 0
+    },
+    {
+      "id": "chat-20261210-ramen-zucchini",
+      "date": "2026-12-10",
+      "name": "Zucchini",
+      "unit": "unit",
+      "before": 3,
+      "remaining": 2
+    },
+    {
+      "id": "chat-20261210-ramen-carrot",
+      "date": "2026-12-10",
+      "name": "Carrots",
+      "unit": "unit",
+      "before": 1,
+      "remaining": 0
+    },
+    {
+      "id": "chat-20261210-ramen-tonkotsu",
+      "date": "2026-12-10",
+      "name": "Nongshim Tonkotsu Kuromayu 101 g",
+      "unit": "pack",
+      "before": 1,
+      "remaining": 0
+    },
+    {
+      "id": "chat-20261210-ramen-salt-ramen",
+      "date": "2026-12-10",
+      "name": "Sapporo Ichiban Salt Ramen 100 g",
+      "unit": "pack",
+      "before": 1,
+      "remaining": 0
+    },
+    {
+      "id": "chat-20261210-ramen-eggs",
+      "date": "2026-12-10",
+      "name": "Eggs",
+      "unit": "unit",
+      "before": 16,
+      "remaining": 14
+    },
+    {
+      "id": "chat-20261210-ramen-mushrooms",
+      "date": "2026-12-10",
+      "name": "Canned Mushrooms",
+      "unit": "unit",
+      "before": 1,
+      "remaining": 0
     }
   ]
 }
