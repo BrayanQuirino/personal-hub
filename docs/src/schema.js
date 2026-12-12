@@ -138,10 +138,10 @@ export function parseContactBirthdays(input) {
   return entries;
 }
 
-export function parseRoutinePlan(input) {
+export function parseRoutinePlan(input, maxLines = 50) {
   if (typeof input !== 'string' || input.length > 12000) throw new Error('The routine plan is too long.');
   const lines = input.trim().split(/\r?\n/).filter(line => line.trim());
-  if (lines.length < 1 || lines.length > 50) throw new Error('Paste between 1 and 50 routine lines.');
+  if (lines.length < 1 || lines.length > maxLines) throw new Error(`Paste between 1 and ${maxLines} routine lines.`);
   const plan = lines.map((line, index) => {
     const [when, duration, group, ...titleParts] = line.split('|').map(part => part.trim());
     const title = titleParts.join(' | '), minutes = Number(duration);
@@ -335,6 +335,10 @@ export function validateState(input) {
     if (input[marker] === undefined) continue;
     requireValue(typeof input[marker] === 'boolean', 'routine installation marker.');
     clean[marker] = input[marker];
+  }
+  if (input.sharedRoutineRevision !== undefined) {
+    requireValue(Number.isInteger(input.sharedRoutineRevision) && input.sharedRoutineRevision >= 0, 'shared routine revision.');
+    clean.sharedRoutineRevision = input.sharedRoutineRevision;
   }
   if (input.spending !== undefined) clean.spending = validateSpending(input.spending);
   if (input.stockAdjustmentIds !== undefined) {

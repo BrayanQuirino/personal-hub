@@ -1,5 +1,5 @@
-import { dayKey, receiptKey, saveReceipt, setStock, productKey, STOCK_UNITS, validDay, CATEGORIES, validStartTime, scheduleOn, saveActivity, parseDay, addBirthdays, birthdayKey, MAX_BIRTHDAYS, initializeChecklists } from './domain.js';
-import { validateReceipt } from './schema.js';
+import { applyTimedRoutinePlan, toggleArchive, dayKey, receiptKey, saveReceipt, setStock, productKey, STOCK_UNITS, validDay, CATEGORIES, validStartTime, scheduleOn, saveActivity, parseDay, addBirthdays, birthdayKey, MAX_BIRTHDAYS, initializeChecklists } from './domain.js';
+import { validateReceipt, parseRoutinePlan } from './schema.js';
 
 // Public, append-only receipt feed. Local stock and other device data stay local.
 export function createReceiptSync({ store, commit, notice }) {
@@ -122,7 +122,7 @@ export function createReceiptSync({ store, commit, notice }) {
           for (const item of missing(next)) {
             // Allocate the weekly Banti check-in from the existing Thursday focus block.
             // Only adjust an unchanged two-hour block; leave customized schedules intact.
-            if (item.id === 'chat-20261209-banti-weekly-checkin') {
+            if (!feed.weeklyPlan && item.id === 'chat-20261209-banti-weekly-checkin') {
               const today = dayKey();
               const matches = next.activities.filter(activity => {
                 const schedule = scheduleOn(activity, today);
@@ -143,6 +143,26 @@ export function createReceiptSync({ store, commit, notice }) {
             });
           }
         }, 'Shared activities synced.');
+        const routine = feed.weeklyPlan;
+        if (routine !== undefined) {
+          if (!Number.isInteger(routine.revision) || routine.revision < 1 || !validDay(routine.effectiveFrom) ||
+              !Array.isArray(routine.lines) || routine.lines.some(line => typeof line !== 'string')) throw new Error('Invalid shared routine.');
+          const plan = parseRoutinePlan(routine.lines.join('\n'), 100);
+          const today = dayKey();
+          if ((store.state.sharedRoutineRevision ?? 0) < routine.revision && today >= routine.effectiveFrom && !store.state.timer) {
+            commit(next => {
+              // Restore the explicitly requested daily reminder if the local copy was archived.
+              const lights = next.activities.filter(a => a.category === 'Home' && a.title.trim().toLowerCase() === 'turn off christmas lights');
+              const existing = lights.find(a => !a.archivedOn) ?? lights.find(a => a.id === 'chat-20261209-christmas-lights') ?? lights[0];
+              if (existing) {
+                if (existing.archivedOn) toggleArchive(next, existing.id, today);
+                existing.title = 'Turn off Christmas lights';
+              }
+              applyTimedRoutinePlan(next, plan, today);
+              next.sharedRoutineRevision = routine.revision;
+            }, 'Weekly schedule updated.');
+          }
+        }
       } catch {
         notice('Shared activities could not sync. Local data is unchanged.', true);
       }

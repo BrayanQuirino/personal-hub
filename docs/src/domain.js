@@ -324,7 +324,9 @@ export function applyTimedRoutinePlan(state, plan, today = dayKey()) {
       const schedule = existing && scheduleOn(existing, today);
       const startDate = sameCadence(schedule, slot) ? schedule.startDate :
         slot.frequency === 'weekly' ? addDays(today, (slot.weekday - parseDay(today).getDay() + 7) % 7) : today;
-      saveActivity(state, { ...slot, startDate, details: existing?.details ?? '' }, existing?.id, today);
+      const meal = category === 'Home' && ['Breakfast', 'Lunch', 'Dinner'].includes(title);
+      saveActivity(state, { ...slot, startDate, details: existing?.details ?? (title === 'Dinner' ? 'Optional meal window' : ''),
+        protected: meal || schedule?.protected, mealCompletion: meal || schedule?.mealCompletion }, existing?.id, today);
     }
     for (const leftover of available) {
       if (state.timer?.activityId === leftover.id) throw new Error('Save the active timer before replacing its scheduled activity.');
