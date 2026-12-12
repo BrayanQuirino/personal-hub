@@ -149,7 +149,7 @@ export function createReceiptSync({ store, commit, notice }) {
               !Array.isArray(routine.lines) || routine.lines.some(line => typeof line !== 'string')) throw new Error('Invalid shared routine.');
           const plan = parseRoutinePlan(routine.lines.join('\n'), 100);
           const today = dayKey();
-          if ((store.state.sharedRoutineRevision ?? 0) < routine.revision && today >= routine.effectiveFrom && !store.state.timer) {
+          if ((store.state.sharedRoutineRevision ?? 0) < routine.revision && !store.state.timer) {
             commit(next => {
               // Restore the explicitly requested daily reminder if the local copy was archived.
               const lights = next.activities.filter(a => a.category === 'Home' && a.title.trim().toLowerCase() === 'turn off christmas lights');
@@ -158,7 +158,7 @@ export function createReceiptSync({ store, commit, notice }) {
                 if (existing.archivedOn) toggleArchive(next, existing.id, today);
                 existing.title = 'Turn off Christmas lights';
               }
-              applyTimedRoutinePlan(next, plan, today);
+              applyTimedRoutinePlan(next, plan, today < routine.effectiveFrom ? routine.effectiveFrom : today);
               next.sharedRoutineRevision = routine.revision;
             }, 'Weekly schedule updated.');
           }
