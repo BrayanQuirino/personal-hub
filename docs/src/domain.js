@@ -329,7 +329,7 @@ export function applyTimedRoutinePlan(state, plan, today = dayKey()) {
         protected: meal || schedule?.protected, mealCompletion: meal || schedule?.mealCompletion }, existing?.id, today);
     }
     for (const leftover of available) {
-      if (state.timer?.activityId === leftover.id) throw new Error('Save the active timer before replacing its scheduled activity.');
+      if (state.timer?.activityId === leftover.id && state.timer.occurrenceDate >= today) throw new Error('Save the active timer before replacing its scheduled activity.');
       toggleArchive(state, leftover.id, today);
     }
   }

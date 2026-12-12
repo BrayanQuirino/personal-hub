@@ -452,3 +452,18 @@ test('future schedules do not count towards progress before their start date', (
   assert.equal(periodStats(state, 'month', '2026-12-01', '2026-12-07').due, 0);
   assert.equal(rowsForDate(state, '2026-12-07', true).length, 0);
 });
+
+
+test('a future timetable appears before its effective date without interrupting an older timer', () => {
+  const state = emptyState(), today = '2026-12-11', monday = '2026-12-14';
+  addRoutinePlan(state, parseRoutinePlan('Daily | 30 | Learning | Practice Japanese'), today);
+  const original = state.activities[0];
+  state.timer = createTimer(original, today, 30, stamp(today));
+  const timerId = state.timer.id;
+  applyTimedRoutinePlan(state, parseRoutinePlan('Mon 08:30 | 30 | Learning | Practice Japanese\nWed 08:30 | 30 | Learning | Practice Japanese\nMon 15:00 | 150 | Projects | Betting focus block'), monday);
+  const restored = validateState(state);
+  assert.equal(restored.timer.id, timerId);
+  assert.equal(rowsForDate(restored, today)[0].schedule.startTime, undefined);
+  assert.deepEqual(rowsForDate(restored, monday).map(row => [row.activity.title, row.schedule.startTime, row.schedule.minutes]), [['Practice Japanese', '08:30', 30], ['Betting focus block', '15:00', 150]]);
+  assert.equal(rowsForDate(restored, '2026-12-15').length, 0);
+});

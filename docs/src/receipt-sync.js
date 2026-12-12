@@ -7,6 +7,7 @@ export function createReceiptSync({ store, commit, notice }) {
   return async function syncReceipts() {
     if (running || store.fault || navigator.onLine === false) return;
     running = true;
+    let scheduleIssue = '';
     try {
       try {
         const response = await fetch(new URL('../data/calendar.json', import.meta.url), { cache: 'no-store', credentials: 'same-origin' });
@@ -149,8 +150,12 @@ export function createReceiptSync({ store, commit, notice }) {
               !Array.isArray(routine.lines) || routine.lines.some(line => typeof line !== 'string')) throw new Error('Invalid shared routine.');
           const plan = parseRoutinePlan(routine.lines.join('\n'), 100);
           const today = dayKey();
-          if ((store.state.sharedRoutineRevision ?? 0) < routine.revision && !store.state.timer) {
-            commit(next => {
+          const effective = today < routine.effectiveFrom ? routine.effectiveFrom : today;
+          if ((store.state.sharedRoutineRevision ?? 0) < routine.revision) {
+            if (store.state.timer && store.state.timer.occurrenceDate >= effective) {
+              scheduleIssue = 'Weekly schedule pending: finish the current timer to apply the new routine.';
+            } else {
+            const applied = commit(next => {
               // Restore the explicitly requested daily reminder if the local copy was archived.
               const lights = next.activities.filter(a => a.category === 'Home' && a.title.trim().toLowerCase() === 'turn off christmas lights');
               const existing = lights.find(a => !a.archivedOn) ?? lights.find(a => a.id === 'chat-20261209-christmas-lights') ?? lights[0];
@@ -158,13 +163,15 @@ export function createReceiptSync({ store, commit, notice }) {
                 if (existing.archivedOn) toggleArchive(next, existing.id, today);
                 existing.title = 'Turn off Christmas lights';
               }
-              applyTimedRoutinePlan(next, plan, today < routine.effectiveFrom ? routine.effectiveFrom : today);
+              applyTimedRoutinePlan(next, plan, effective);
               next.sharedRoutineRevision = routine.revision;
             }, 'Weekly schedule updated.');
+            if (!applied) scheduleIssue = 'Weekly schedule could not be saved. Your local data is unchanged.';
+            }
           }
         }
-      } catch {
-        notice('Shared activities could not sync. Local data is unchanged.', true);
+      } catch (error) {
+        scheduleIssue = `Shared activities: ${error.message || 'sync unavailable'}`;
       }
       const response = await fetch(new URL('../data/receipts.json', import.meta.url), { cache: 'no-store', credentials: 'same-origin' });
       if (!response.ok) throw new Error('Receipt feed unavailable.');
@@ -228,6 +235,9 @@ export function createReceiptSync({ store, commit, notice }) {
     } catch (error) {
       // Network failure must not replace or clear local data.
       if (navigator.onLine !== false) notice('Shared receipts could not sync. Local data is unchanged.', true);
-    } finally { running = false; }
+    } finally {
+      if (scheduleIssue) notice(scheduleIssue, true);
+      running = false;
+    }
   };
 }

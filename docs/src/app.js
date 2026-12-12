@@ -174,7 +174,7 @@ async function render() {
   birthdayBanner.setAttribute('aria-label', nextBirthday
     ? `View birthday for ${nextBirthday.name} on ${formatDate(nextBirthday.date)} in Calendar` : 'View birthday in Calendar');
   if (view !== 'calendar') renderHeaderDate(view === 'today' ? activityDate : dayKey());
-  $('connection-status').replaceChildren(element('i'), document.createTextNode(store.fault ? 'Storage needs attention' : navigator.onLine ? 'Saved on this device' : 'Offline · saved on this device'));
+  $('connection-status').replaceChildren(element('i'), document.createTextNode(store.fault ? 'Storage needs attention' : navigator.onLine ? `Saved on this device · ${state.sharedRoutineRevision ? 'Schedule r' + state.sharedRoutineRevision : 'Schedule pending'}` : 'Offline · saved on this device'));
   const today = dayKey(), date = parseDay(activityDate);
   const isToday = activityDate === today;
   $('today-title').textContent = isToday ? 'Today' : activityDate === addDays(today, 1) ? 'Tomorrow' :
