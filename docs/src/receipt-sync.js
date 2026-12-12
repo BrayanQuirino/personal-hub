@@ -163,6 +163,14 @@ export function createReceiptSync({ store, commit, notice }) {
                 if (existing.archivedOn) toggleArchive(next, existing.id, today);
                 existing.title = 'Turn off Christmas lights';
               }
+              if (routine.revision >= 9 && (next.sharedRoutineRevision ?? 0) < 9) {
+                for (const title of ['Cook breakfast', 'Cook dinner']) {
+                  const candidates = next.activities.filter(a => a.category === 'Home' && a.title === title);
+                  if (candidates.some(a => !a.archivedOn)) continue;
+                  const archived = candidates.find(a => a.archivedOn === routine.effectiveFrom);
+                  if (archived) toggleArchive(next, archived.id, effective);
+                }
+              }
               applyTimedRoutinePlan(next, plan, effective);
               next.sharedRoutineRevision = routine.revision;
             }, 'Weekly schedule updated.');
