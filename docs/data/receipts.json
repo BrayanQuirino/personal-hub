@@ -596,6 +596,271 @@
           "stock": false
         }
       ]
+    },
+    {
+      "merchant": "Farmacia San Pablo",
+      "date": "2026-12-15",
+      "totalCents": 85700,
+      "category": "Health",
+      "lines": [
+        {
+          "name": "Histofil 4000 UI",
+          "quantity": 6,
+          "unit": "unit",
+          "cents": 36900,
+          "category": "Health",
+          "stock": true,
+          "note": "One container of 6 tablets."
+        },
+        {
+          "name": "Elevit",
+          "quantity": 30,
+          "unit": "unit",
+          "cents": 48800,
+          "category": "Health",
+          "stock": true,
+          "note": "One box of 30 tablets."
+        }
+      ]
+    },
+    {
+      "merchant": "Walmart",
+      "date": "2026-12-15",
+      "totalCents": 53200,
+      "category": "Groceries",
+      "lines": [
+        {
+          "name": "Great Value Premium Household Paper",
+          "quantity": 1,
+          "unit": "pack",
+          "cents": 4900,
+          "category": "Household",
+          "stock": true
+        },
+        {
+          "name": "Great Value Frozen Potatoes",
+          "quantity": 1,
+          "unit": "pack",
+          "cents": 4200,
+          "category": "Groceries",
+          "stock": true
+        },
+        {
+          "name": "Unico Fresco",
+          "quantity": 1,
+          "unit": "unit",
+          "cents": 4800,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Receipt abbreviation; exact variety and size unconfirmed."
+        },
+        {
+          "name": "Instant Mashed Potatoes",
+          "quantity": 1,
+          "unit": "pack",
+          "cents": 2700,
+          "category": "Groceries",
+          "stock": true
+        },
+        {
+          "name": "Chips Ahoy Cookies",
+          "quantity": 1,
+          "unit": "pack",
+          "cents": 3300,
+          "category": "Groceries",
+          "stock": true,
+          "note": "MXN 40 original less MXN 7 product discount."
+        },
+        {
+          "name": "Great Value Lemon Tea",
+          "quantity": 1,
+          "unit": "pack",
+          "cents": 2700,
+          "category": "Groceries",
+          "stock": true
+        },
+        {
+          "name": "Virutex Scouring Fiber",
+          "quantity": 1,
+          "unit": "pack",
+          "cents": 4400,
+          "category": "Household",
+          "stock": true
+        },
+        {
+          "name": "Blanca N 1",
+          "quantity": 1,
+          "unit": "unit",
+          "cents": 4000,
+          "category": "Household",
+          "stock": true,
+          "note": "Receipt abbreviation in household chemicals; exact product unconfirmed."
+        },
+        {
+          "name": "Blueberries",
+          "quantity": 1,
+          "unit": "pack",
+          "cents": 5600,
+          "category": "Groceries",
+          "stock": true
+        },
+        {
+          "name": "Strawberries",
+          "quantity": 454,
+          "unit": "g",
+          "cents": 8800,
+          "category": "Groceries",
+          "stock": true
+        },
+        {
+          "name": "Mandarins",
+          "quantity": 0.935,
+          "unit": "kg",
+          "cents": 5143,
+          "category": "Groceries",
+          "stock": true
+        },
+        {
+          "name": "Mamey",
+          "quantity": 0.585,
+          "unit": "kg",
+          "cents": 2657,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Receipt price MXN 26.85 less MXN 0.28 cash rounding adjustment."
+        }
+      ]
+    },
+    {
+      "merchant": "Sam's Club",
+      "date": "2026-12-15",
+      "totalCents": 135000,
+      "category": "Groceries",
+      "lines": [
+        {
+          "name": "Member's Mark Skim Milk",
+          "quantity": 1,
+          "unit": "pack",
+          "cents": 24900,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Receipt: MM LECHE DES; pack volume not shown. General discount allocated: MXN 5.73."
+        },
+        {
+          "name": "Oikos Yogurt",
+          "quantity": 12,
+          "unit": "unit",
+          "cents": 18500,
+          "category": "Groceries",
+          "stock": true,
+          "note": "12-pack; individual weight not shown. General discount allocated: MXN 4.25."
+        },
+        {
+          "name": "Cottonelle Toilet Paper",
+          "quantity": 1,
+          "unit": "pack",
+          "cents": 25500,
+          "category": "Household",
+          "stock": true,
+          "note": "Original MXN 290.53; product promotion MXN 29.67; roll count not shown. General discount allocated: MXN 5.86."
+        },
+        {
+          "name": "Granola",
+          "quantity": 1,
+          "unit": "bag",
+          "cents": 14500,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Package weight not shown; separate from stock measured in grams. General discount allocated: MXN 3.33."
+        },
+        {
+          "name": "Member's Mark 1.5 kg (CHI)",
+          "quantity": 1.5,
+          "unit": "kg",
+          "cents": 21900,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Receipt abbreviation; exact product unconfirmed. General discount allocated: MXN 5.04."
+        },
+        {
+          "name": "Eggs",
+          "quantity": 30,
+          "unit": "unit",
+          "cents": 7300,
+          "category": "Groceries",
+          "stock": true,
+          "note": "General discount allocated: MXN 1.68."
+        },
+        {
+          "name": "Water 500 mL",
+          "quantity": 90,
+          "unit": "bottle",
+          "cents": 22400,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Two cases of 45 bottles; brand not shown. General discount allocated: MXN 5.16."
+        }
+      ]
+    },
+    {
+      "merchant": "Fruit and vegetables (unspecified)",
+      "date": "2026-12-15",
+      "totalCents": 12000,
+      "category": "Groceries",
+      "lines": [
+        {
+          "name": "Bananas",
+          "quantity": 5,
+          "unit": "unit",
+          "cents": 0,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Individual price not provided; included in the combined MXN 120 receipt. Counted by piece; existing weight-based stock kept separate."
+        },
+        {
+          "name": "Cucumber",
+          "quantity": 2,
+          "unit": "unit",
+          "cents": 0,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Individual price not provided; included in the combined MXN 120 receipt."
+        },
+        {
+          "name": "Carrots",
+          "quantity": 3,
+          "unit": "unit",
+          "cents": 0,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Individual price not provided; included in the combined MXN 120 receipt."
+        },
+        {
+          "name": "Apples",
+          "quantity": 3,
+          "unit": "unit",
+          "cents": 0,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Individual price not provided; included in the combined MXN 120 receipt."
+        },
+        {
+          "name": "Avocados",
+          "quantity": 3,
+          "unit": "unit",
+          "cents": 0,
+          "category": "Groceries",
+          "stock": true,
+          "note": "Individual price not provided; included in the combined MXN 120 receipt."
+        }
+      ]
+    },
+    {
+      "merchant": "Gas station (unspecified)",
+      "date": "2026-12-15",
+      "totalCents": 20000,
+      "category": "Transport",
+      "lines": []
     }
   ]
 }
