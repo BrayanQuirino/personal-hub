@@ -90,6 +90,22 @@
       "category": "Home",
       "date": "2026-12-09",
       "minutes": 30
+    },
+    {
+      "id": "chat-20261216-give-gasto-15",
+      "title": "Give Gasto",
+      "category": "Personal",
+      "date": "2027-01-15",
+      "minutes": 5,
+      "frequency": "monthly"
+    },
+    {
+      "id": "chat-20261216-give-gasto-30",
+      "title": "Give Gasto",
+      "category": "Personal",
+      "date": "2026-12-30",
+      "minutes": 5,
+      "frequency": "monthly"
     }
   ],
   "weeklyPlan": {
