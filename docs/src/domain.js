@@ -72,6 +72,20 @@ export function calendarMonthDays(month) {
   return [...Array(weekday).fill(null), ...days];
 }
 
+export function nextCalendarEvent(state, today = dayKey()) {
+  const upcoming = (state.calendarEvents ?? []).filter(event => event.date >= today);
+  for (const birthday of state.birthdays ?? []) {
+    const from = birthday.trackingFrom > today ? birthday.trackingFrom : today;
+    const after = birthday.dismissedThrough;
+    const year = Math.max(Number(from.slice(0, 4)), Number(after?.slice(0, 4) ?? 0));
+    let date = birthdayDate(birthday, year);
+    if (date < from || (after && date <= after)) date = birthdayDate(birthday, year + 1);
+    if (validDay(date)) upcoming.push({ date, title: birthday.name, birthday: true });
+  }
+  return upcoming.sort((a, b) => a.date.localeCompare(b.date) ||
+    Number(Boolean(a.birthday)) - Number(Boolean(b.birthday)) || a.title.localeCompare(b.title))[0];
+}
+
 export function uid() {
   return globalThis.crypto?.randomUUID?.() ??
     `hub-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
@@ -126,6 +140,8 @@ export function scheduleOn(activity, date) {
 
 export const SPENDING_CATEGORIES = ['Groceries', 'Household', 'Eating out', 'Transport', 'Health', 'Other'];
 export const STOCK_UNITS = ['unit', 'pack', 'carton', 'bottle', 'bag', 'kg', 'g', 'L', 'mL'];
+export const COUNTABLE_STOCK_UNITS = ['unit', 'pack', 'carton', 'bottle', 'bag'];
+export const MAX_STOCK_QUANTITY = 1000000;
 export const STOCK_GROUPS = ['Fridge', 'Pantry', 'Produce', 'Household'];
 
 export function stockGroup(name, category) {
@@ -194,6 +210,17 @@ export function isInStock(product) {
   return product.quantity > 0 || product.availableWithoutCount === true;
 }
 
+export function adjustStockUnit(state, product, delta, date) {
+  if (!COUNTABLE_STOCK_UNITS.includes(product.unit) || (delta !== -1 && delta !== 1)) {
+    throw new Error('Only counted products can be adjusted one unit at a time.');
+  }
+  const quantity = Math.round(Math.max(0, product.quantity + delta) * 1000) / 1000;
+  if (quantity > MAX_STOCK_QUANTITY) throw new Error('Quantity is above the inventory limit.');
+  if (quantity === product.quantity) return product;
+  return delta < 0 ? setStock(state, { ...product, quantity }, date, 'consume') :
+    setStock(state, { ...product, quantity: 1 }, date, 'purchase');
+}
+
 export function toggleStockAvailability(state, product, date) {
   if (product.quantity > 0) {
     setStock(state, { ...product, quantity: 0 }, date, 'consume');
@@ -231,6 +258,18 @@ export function spendingSummary(receipts, start, end) {
     categories.set(receipt.category, categories.get(receipt.category) + remainder);
   }
   return { entries, total, categories: [...categories].filter(([, cents]) => cents > 0).sort((a, b) => b[1] - a[1]) };
+}
+
+export function weeklySpending(receipts, today = dayKey()) {
+  const { start, end } = periodBounds('week', today, today);
+  const daily = new Map(Array.from({ length: 7 }, (_, index) => [addDays(start, index), 0]));
+  let total = 0;
+  for (const receipt of receipts) {
+    if (receipt.date < start || receipt.date > end) continue;
+    daily.set(receipt.date, daily.get(receipt.date) + receipt.totalCents);
+    total += receipt.totalCents;
+  }
+  return { daily, total };
 }
 
 export function isDue(activity, date) {

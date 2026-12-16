@@ -1,4 +1,4 @@
-import { birthdayKey, CATEGORIES, MAX_BIRTHDAYS, MAX_REPEAT_DAYS, validDay, validStartTime, productKey, receiptKey, SPENDING_CATEGORIES, STOCK_UNITS, STOCK_GROUPS } from './domain.js';
+import { birthdayKey, CATEGORIES, MAX_BIRTHDAYS, MAX_REPEAT_DAYS, MAX_STOCK_QUANTITY, validDay, validStartTime, productKey, receiptKey, SPENDING_CATEGORIES, STOCK_UNITS, STOCK_GROUPS } from './domain.js';
 
 export const MAX_BACKUP_BYTES = 2500000;
 export function emptyState() {
@@ -19,7 +19,7 @@ function category(value) { return CATEGORIES.includes(value); }
 
 export const MAX_RECEIPT_BYTES = 100000;
 const cents = (value, min = 0) => Number.isInteger(value) && number(value, min, 100000000);
-const stockQuantity = (value, min = 0) => number(value, min, 1000000) && Math.round(value * 1000) / 1000 === value;
+const stockQuantity = (value, min = 0) => number(value, min, MAX_STOCK_QUANTITY) && Math.round(value * 1000) / 1000 === value;
 
 export function validateReceipt(receipt) {
   if (!object(receipt) || !text(receipt.merchant, 120) || !validDay(receipt.date) || !cents(receipt.totalCents, 1) ||

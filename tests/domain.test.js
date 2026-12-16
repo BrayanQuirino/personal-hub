@@ -1,7 +1,7 @@
 // Prepared for the user's local computer only. No CI or hosted execution.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addBirthdays, addRoutinePlan, applyTimedRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, dayKey, addDays, installMealRoutine, installWeeklyRoutine, startActivityTimer, timeAtEnd, validDay, saveActivity, isDue, rowsForDate, toggleCompletion,
+import { addBirthdays, addRoutinePlan, applyTimedRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, nextCalendarEvent, dayKey, addDays, installMealRoutine, installWeeklyRoutine, startActivityTimer, timeAtEnd, validDay, saveActivity, isDue, rowsForDate, toggleCompletion,
   toggleArchive, makeCompletion, createTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, activityTimeTotals, monthlyCompletionCounts, periodStats, enableMealCompletion, installMealPrep, installAcademyRoutine, installDailyLearning, dueActivityAlarms, tracksCompletion } from '../docs/src/domain.js';
 import { decodeBackup, emptyState, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan, validateState } from '../docs/src/schema.js';
 
@@ -244,6 +244,32 @@ test('the month view aligns calendar days to a Monday-first week', () => {
   assert.deepEqual(days.slice(0, 5), [null, null, null, null, '2027-01-01']);
   assert.equal(days.at(-1), '2027-01-31');
   assert.equal(calendarMonthDays('2028-02').at(-1), '2028-02-29');
+});
+
+test('the header chooses the next calendar entry and drops elapsed days at local midnight', () => {
+  const state = emptyState();
+  addBirthdays(state, [{ name: 'Past birthday', monthDay: '12-13' }, { name: 'Same-day birthday', monthDay: '12-18' }], '2026-12-01');
+  state.calendarEvents = [
+    { id: 'past', date: '2026-12-14', title: 'Past appointment' },
+    { id: 'future', date: '2026-12-18', title: 'Future appointment' }
+  ];
+  assert.equal(nextCalendarEvent(state, '2026-12-13').title, 'Past birthday');
+  assert.equal(nextCalendarEvent(state, '2026-12-15').title, 'Future appointment');
+  assert.equal(nextCalendarEvent(state, '2026-12-18').title, 'Future appointment');
+  assert.equal(nextCalendarEvent(state, '2026-12-19').date, '2027-12-13');
+  state.calendarEvents[1].date = '2026-12-25';
+  assert.equal(nextCalendarEvent(state, '2026-12-15').title, 'Same-day birthday');
+  state.calendarEvents = [];
+  assert.equal(nextCalendarEvent(state, '2026-12-19').date, '2027-12-13');
+  assert.equal(nextCalendarEvent(emptyState(), '2026-12-15'), undefined);
+});
+
+test('the header uses the calendar leap-day rule and respects dismissed birthday occurrences', () => {
+  const state = emptyState();
+  addBirthdays(state, [{ name: 'Leap birthday', monthDay: '02-29' }], '2026-12-01');
+  assert.equal(nextCalendarEvent(state, '2026-12-31').date, '2027-02-28');
+  state.birthdays[0].dismissedThrough = '2027-02-28';
+  assert.equal(nextCalendarEvent(state, '2027-02-28').date, '2028-02-29');
 });
 
 test('routine imports keep separate weekdays and skip duplicates', () => {

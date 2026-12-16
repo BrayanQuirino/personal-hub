@@ -1,16 +1,18 @@
-import { dayKey, isInStock, periodBounds, productKey, receiptKey, saveReceipt, setStock, spendingSummary, stockGroup, toggleStockAvailability,
-  SPENDING_CATEGORIES, STOCK_UNITS, STOCK_GROUPS } from './domain.js';
+import { adjustStockUnit, dayKey, isInStock, parseDay, periodBounds, productKey, receiptKey, saveReceipt, setStock, spendingSummary,
+  stockGroup, toggleStockAvailability, weeklySpending, COUNTABLE_STOCK_UNITS, MAX_STOCK_QUANTITY, SPENDING_CATEGORIES, STOCK_UNITS, STOCK_GROUPS } from './domain.js';
 import { decodeReceipt, MAX_RECEIPT_BYTES, validateReceipt } from './schema.js';
 import { icon } from './activity-icons.js';
 import { inventoryImage } from './inventory-art.js';
+import { animateCardDeparture, captureCardPositions, settleCards } from './card-motion.js';
 
 const money = new Intl.NumberFormat('en-MX', { style: 'currency', currency: 'MXN', currencyDisplay: 'narrowSymbol' });
 const percent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 1 });
+const weekday = new Intl.DateTimeFormat('en', { weekday: 'short' });
 const spendingColors = { Groceries: '#be9cff', Household: '#ffbc79', 'Eating out': '#76ddbd',
   Transport: '#84baff', Health: '#ff93ad', Other: '#aab7cc' };
 const amount = cents => money.format(cents / 100);
 const options = values => values.map(value => [value, value]);
-const stockLabel = product => `${product.quantity} ${product.unit}${product.quantity !== 1 && ['unit', 'pack', 'carton', 'bottle', 'bag'].includes(product.unit) ? 's' : ''}`;
+const stockLabel = product => `${product.quantity} ${product.unit}${product.quantity !== 1 && COUNTABLE_STOCK_UNITS.includes(product.unit) ? 's' : ''}`;
 const groupFor = product => product.group ?? stockGroup(product.name);
 const resembles = (a, b) => a.date === b.date && a.totalCents === b.totalCents &&
   a.merchant.trim().toLowerCase().replace(/\s+/g, ' ') === b.merchant.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -32,6 +34,36 @@ export function createSpendingView({ $, store, commit, element, button, openDial
     row.append(copy);
     if (value !== undefined) row.append(element('strong', value, 'spending-value'));
     return row;
+  }
+
+  function weeklyChart(today) {
+    const { daily, total } = weeklySpending(receipts(), today);
+    const figure = element('figure', undefined, 'chart-card spending-week');
+    const caption = element('figcaption');
+    caption.append(element('h2', 'Spending this week'), element('strong', `${amount(total)} MXN`, 'spending-amount'));
+    const plot = element('div', undefined, 'chart');
+    plot.setAttribute('aria-hidden', 'true');
+    const labels = element('ol', undefined, 'chart-legend');
+    labels.setAttribute('role', 'list');
+    const max = Math.max(1, ...daily.values());
+    for (const [date, cents] of daily) {
+      const day = weekday.format(parseDay(date));
+      const label = `${day}, ${formatDate(date)} · ${amount(cents)} MXN`;
+      const bar = element('div', undefined, 'chart-bar');
+      const fill = element('span');
+      fill.style.height = `${cents / max * 100}%`;
+      bar.append(fill);
+      bar.title = label;
+      plot.append(bar);
+      const item = element('li');
+      const short = element('span', day);
+      short.setAttribute('aria-hidden', 'true');
+      item.title = label;
+      item.append(short, element('span', label, 'sr-only'));
+      labels.append(item);
+    }
+    figure.append(caption, plot, labels);
+    return figure;
   }
 
   function renderSummary() {
@@ -56,7 +88,7 @@ export function createSpendingView({ $, store, commit, element, button, openDial
         heading.append(element('p', `${change > 0 ? '+' : change < 0 ? '−' : ''}${amount(Math.abs(change))} vs. same period last month`, 'hint'));
       }
     }
-    summary.append(heading);
+    summary.append(heading, weeklyChart(today));
     const selector = field(summary, 'Month', 'month', monthKey);
     selector.min = '2000-01'; selector.max = today.slice(0, 7);
     selector.addEventListener('change', () => {
@@ -153,7 +185,6 @@ export function createSpendingView({ $, store, commit, element, button, openDial
         if (receipts().some(saved => resembles(saved, nextReceipt)) &&
           !window.confirm('This store, date and total already appear in Spending. Save this separate receipt?')) return;
         if (commit(next => saveReceipt(next, nextReceipt), 'Saved on this device.')) {
-          undo = null;
           closeDialog();
         } else error.textContent = $('notice').textContent;
       } catch (failure) { error.textContent = failure.message; }
@@ -195,7 +226,7 @@ export function createSpendingView({ $, store, commit, element, button, openDial
     const unit = choice(form, 'Unit', options(STOCK_UNITS), 'unit');
     const group = choice(form, 'Inventory category', [['', 'Keep or assign automatically'], ...options(STOCK_GROUPS)], '');
     const quantity = field(form, 'Quantity on hand', 'number');
-    quantity.required = true; quantity.min = '0'; quantity.max = '1000000'; quantity.step = '0.001';
+    quantity.required = true; quantity.min = '0'; quantity.max = String(MAX_STOCK_QUANTITY); quantity.step = '0.001';
     const error = formError(form);
     const save = element('button', 'Save count', 'primary wide');
     save.type = 'submit'; form.append(save);
@@ -214,23 +245,46 @@ export function createSpendingView({ $, store, commit, element, button, openDial
     modalBody.append(form);
   }
 
-  function stockTile(group, name, detail, { onClick, toggle, cycle }) {
+  function stockTile(group, name, detail, { onClick, toggle, stepper, cycle }) {
     const tile = onClick ? button('', onClick, 'stock-tile') : element('article', undefined, 'stock-tile');
     tile.dataset.group = group;
     const image = element('img', undefined, 'stock-art');
     image.src = inventoryImage(group, toggle ? name : '');
     image.alt = ''; image.decoding = 'async'; image.loading = 'lazy';
-    const media = element('span', undefined, 'stock-tile-media');
-    media.append(image);
+    tile.append(image);
     if (toggle) {
-      media.classList.add('has-stock-action');
-      media.append(toggle);
+      const actions = element('div', undefined, 'stock-tile-actions');
+      actions.append(toggle);
+      if (stepper) actions.append(stepper);
+      tile.classList.add('has-stock-action');
+      tile.append(actions);
     }
     const description = element('span', undefined, 'stock-tile-description');
-    description.append(element('strong', name), element('span', detail, toggle ? 'stock-quantity' : 'stock-count'));
+    const label = element('strong', name);
+    label.title = name;
+    description.append(label, element('span', detail, toggle ? 'stock-quantity' : 'stock-count'));
     if (cycle) description.append(element('small', cycle, 'stock-cycle'));
-    tile.append(media, description);
+    tile.append(description);
     return tile;
+  }
+
+  function changeStock(control, mutator, message) {
+    const tile = control.closest('[data-card-key]');
+    const grid = tile.parentElement;
+    const positions = captureCardPositions(grid);
+    const controls = [...grid.querySelectorAll('.stock-toggle')];
+    const index = controls.indexOf(tile.querySelector('.stock-toggle'));
+    const fallback = controls[index + 1] ?? controls[index - 1];
+    const hadFocus = tile.contains(document.activeElement);
+    const saved = commit(mutator, message);
+    const replacement = $(control.id);
+    if (saved && !$(controls[index].id)) animateCardDeparture(tile, positions?.get(tile.dataset.cardKey), $('content'));
+    settleCards(document.querySelector('#stock-products .stock-product-grid'), positions);
+    if (hadFocus) {
+      const target = replacement && !replacement.disabled ? replacement :
+        $(controls[index].id) ?? (fallback && $(fallback.id)) ?? $(stockStatus === 'in' ? 'stock-in' : 'stock-out');
+      target.focus({ preventScroll: true });
+    }
   }
 
   function renderInventory() {
@@ -263,26 +317,41 @@ export function createSpendingView({ $, store, commit, element, button, openDial
       list.append(element('p', query ? 'No matching products.' : 'No products here yet.', 'muted'));
       return;
     }
-    const grid = element('div', undefined, 'stock-grid');
-    for (const [index, product] of visible.entries()) {
+    const grid = element('div', undefined, 'stock-grid stock-product-grid');
+    for (const product of visible) {
       const available = isInStock(product);
       const detail = product.availableWithoutCount ? 'Count needed' : available ? stockLabel(product) : 'Out of stock';
       const days = product.cycles.at(-1)?.days;
       const cycle = days === undefined ? '' : `Last cycle: ${days} ${days === 1 ? 'day' : 'days'}`;
       const action = available ? 'Mark out of stock' : 'Mark in stock';
       const toggle = button('', () => {
-        commit(next => toggleStockAvailability(next, currentProduct(next, product), dayKey()),
+        changeStock(toggle, next => toggleStockAvailability(next, currentProduct(next, product), dayKey()),
           available ? 'Product moved to Out of stock.' : 'Product moved to In stock.');
-        const controls = list.querySelectorAll('.stock-toggle');
-        const tab = $(stockStatus === 'in' ? 'stock-in' : 'stock-out');
-        ($(toggle.id) ?? controls[index] ?? controls[index - 1] ?? tab).focus({ preventScroll: true });
       }, 'stock-toggle');
       toggle.id = `stock-toggle-${product.id}`;
       toggle.setAttribute('aria-label', `${action}: ${product.name}`);
       toggle.title = action;
       toggle.dataset.available = String(available);
       toggle.append(icon('check'));
-      grid.append(stockTile(groupFor(product), product.name, detail, { toggle, cycle }));
+      let stepper;
+      if (COUNTABLE_STOCK_UNITS.includes(product.unit)) {
+        stepper = element('div', undefined, 'stock-stepper');
+        for (const [delta, symbol, label, disabled] of [
+          [-1, '−', 'Decrease', product.quantity === 0],
+          [1, '+', 'Increase', product.quantity + 1 > MAX_STOCK_QUANTITY]
+        ]) {
+          const control = button(symbol, () => {
+            changeStock(control, next => adjustStockUnit(next, currentProduct(next, product), delta, dayKey()), '');
+          }, 'stock-step');
+          control.id = `stock-${label.toLowerCase()}-${product.id}`;
+          control.disabled = disabled;
+          control.setAttribute('aria-label', `${label} ${product.name} by one ${product.unit}. ${detail}`);
+          stepper.append(control);
+        }
+      }
+      const tile = stockTile(groupFor(product), product.name, detail, { toggle, stepper, cycle });
+      tile.dataset.cardKey = product.id;
+      grid.append(tile);
     }
     list.append(grid);
   }

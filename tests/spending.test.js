@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isInStock, returnToStock, saveReceipt, setStock, spendingSummary, toggleStockAvailability } from '../docs/src/domain.js';
+import { adjustStockUnit, isInStock, returnToStock, saveReceipt, setStock, spendingSummary, toggleStockAvailability, weeklySpending } from '../docs/src/domain.js';
 import { decodeReceipt, decodeBackup, emptyState, encodeBackup } from '../docs/src/schema.js';
 
 function receipt() {
@@ -11,6 +11,56 @@ function receipt() {
     ]
   } }));
 }
+
+test('weekly spending groups current receipt totals by local day across a month boundary', () => {
+  const today = '2026-12-02';
+  const entries = [
+    { date: '2026-11-29', totalCents: 8000 }, { date: '2026-11-30', totalCents: 150 },
+    { date: '2026-11-30', totalCents: 250 }, { date: today, totalCents: 1000 },
+    { date: '2026-12-06', totalCents: 5000 }
+  ];
+  const { daily, total } = weeklySpending(entries, today);
+  assert.deepEqual([...daily], [
+    ['2026-11-30', 400], ['2026-12-01', 0], ['2026-12-02', 1000], ['2026-12-03', 0],
+    ['2026-12-04', 0], ['2026-12-05', 0], ['2026-12-06', 0]
+  ]);
+  assert.equal(total, 1400);
+  entries[3].totalCents = 2000;
+  entries.splice(1, 1);
+  assert.equal(weeklySpending(entries, today).total, 2250);
+  assert.equal(weeklySpending([], today).total, 0);
+});
+
+test('unit adjustments preserve cycles, transfer availability and round-trip in v1', () => {
+  const state = emptyState();
+  const start = '2026-12-01', today = '2026-12-02';
+  const product = setStock(state, { name: 'Avocado', unit: 'unit', quantity: 3 }, start, 'purchase');
+  adjustStockUnit(state, product, -1, today);
+  assert.equal(product.quantity, 2);
+  assert.equal(product.started, start);
+  adjustStockUnit(state, product, 1, today);
+  assert.equal(product.quantity, 3);
+  for (let index = 0; index < 4; index++) adjustStockUnit(state, product, -1, today);
+  assert.equal(isInStock(product), false);
+  assert.deepEqual(product.cycles, [{ date: today, days: 1 }]);
+  assert.equal(product.beforeDepletion.quantity, 1);
+  const restored = decodeBackup(encodeBackup(state));
+  const [saved] = restored.spending.products;
+  adjustStockUnit(restored, saved, 1, today);
+  assert.equal(saved.quantity, 1);
+  assert.equal(saved.started, today);
+  assert.equal(saved.cycles.length, 1);
+  assert.equal(saved.beforeDepletion, undefined);
+
+  const weighed = setStock(state, { name: 'Beans', unit: 'kg', quantity: 2 }, today);
+  assert.throws(() => adjustStockUnit(state, weighed, -1, today), /Only counted products/);
+  assert.equal(weighed.quantity, 2);
+  const legacy = setStock(state, { name: 'Bread', unit: 'pack', quantity: 0.25 }, today);
+  adjustStockUnit(state, legacy, -1, today);
+  assert.equal(legacy.quantity, 0);
+  const full = setStock(state, { name: 'Paper', unit: 'unit', quantity: 1000000 }, today);
+  assert.throws(() => adjustStockUnit(state, full, 1, today), /inventory limit/);
+});
 
 test('receipt import counts the total once, updates eligible stock, and round-trips through a v1 backup', () => {
   const state = emptyState();

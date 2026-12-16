@@ -1,4 +1,4 @@
-import { addBirthdays, addDays, addRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, CATEGORIES, installWeeklyRoutine, installAcademyRoutine, installDailyLearning, MAX_REPEAT_DAYS, dayKey, parseDay, validDay, scheduleOn, rowsForDate, saveActivity, toggleArchive,
+import { addBirthdays, addDays, addRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, nextCalendarEvent, CATEGORIES, installWeeklyRoutine, installAcademyRoutine, installDailyLearning, MAX_REPEAT_DAYS, dayKey, parseDay, validDay, scheduleOn, rowsForDate, saveActivity, toggleArchive,
   applyTimedRoutinePlan, initializeChecklists, isGroceryList, saveChecklist, saveChecklistItem, installMealRoutine, installMealPrep, enableMealCompletion, tracksCompletion, activityCards, makeCompletion, saveCompletion, startActivityTimer, timeAtEnd, elapsedMs, pauseTimer, resumeTimer, finishTimer, activityTimeTotals, monthlyCompletionCounts, periodBounds, periodStats, uid } from './domain.js';
 import { MAX_BACKUP_BYTES, decodeBackup, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan } from './schema.js';
 import { INDEXED_STATE_KEY, STORAGE_KEY } from './storage.js';
@@ -10,6 +10,7 @@ import { clearAppleWeather, createWeatherClient, DEFAULT_WEATHER_LOCATION, readA
 import { activityArt, icon } from './activity-icons.js';
 import { createSpendingView } from './spending-view.js';
 import { createReceiptSync } from './receipt-sync.js';
+import { captureCardPositions, settleCards } from './card-motion.js';
 
 const $ = id => document.getElementById(id);
 // Access storage lazily: even reading window.localStorage may throw in restricted browsers.
@@ -96,8 +97,20 @@ function renderHeaderDate(date) {
   const label = $('date-label');
   label.dateTime = date;
   label.textContent = parseDay(date).toLocaleDateString('en-US', {
-    weekday: 'short', month: 'short', day: 'numeric', ...($('birthday-banner').hidden ? { year: 'numeric' } : {})
+    weekday: 'short', month: 'short', day: 'numeric', ...($('calendar-banner').hidden ? { year: 'numeric' } : {})
   });
+}
+function renderCalendarNotice() {
+  const today = dayKey();
+  const event = nextCalendarEvent(store.state, today);
+  const banner = $('calendar-banner');
+  banner.hidden = !event;
+  banner.closest('.app-header').classList.toggle('has-calendar-notice', Boolean(event));
+  const date = event && (event.date.slice(0, 4) === today.slice(0, 4) ? formatDate(event.date) :
+    parseDay(event.date).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' }));
+  $('calendar-message').textContent = event ? `${date} · ${event.title}` : '';
+  if (event) banner.setAttribute('aria-label', `View ${event.birthday ? 'birthday for ' : ''}${event.title} on ${date} in Calendar`);
+  renderHeaderDate(view === 'calendar' ? calendarDate : view === 'today' ? activityDate : today);
 }
 function scheduleSummary(schedule) {
   const repeat = { once: 'Once · stays until complete', daily: 'Every day', weekly: 'Every week', interval: `Every ${schedule.intervalDays} days` };
@@ -148,6 +161,7 @@ async function setActivityCompleted(row, checked, timerUsed = false) {
 }
 
 async function render() {
+  renderCalendarNotice();
   if (view === 'today' && activityDate === cardExitDate) return;
   const state = store.state, renderId = ++agendaRender;
   let completions = [];
@@ -165,15 +179,6 @@ async function render() {
   const content = $('content'), scrollTop = content.scrollTop;
   $('storage-fault').hidden = !store.fault;
   $('storage-fault').textContent = store.fault ?? '';
-  const [nextBirthday] = birthdayMessages(state.birthdays);
-  const birthdayBanner = $('birthday-banner');
-  birthdayBanner.hidden = !nextBirthday;
-  birthdayBanner.closest('.app-header').classList.toggle('has-birthday', Boolean(nextBirthday));
-  birthdayBanner.dataset.date = nextBirthday?.date ?? '';
-  $('birthday-message').textContent = nextBirthday ? `${formatDate(nextBirthday.date)} · ${nextBirthday.name}` : '';
-  birthdayBanner.setAttribute('aria-label', nextBirthday
-    ? `View birthday for ${nextBirthday.name} on ${formatDate(nextBirthday.date)} in Calendar` : 'View birthday in Calendar');
-  if (view !== 'calendar') renderHeaderDate(view === 'today' ? activityDate : dayKey());
   $('connection-status').replaceChildren(element('i'), document.createTextNode(store.fault ? 'Storage needs attention' : navigator.onLine ? `Saved on this device · ${state.sharedRoutineRevision ? 'Schedule r' + state.sharedRoutineRevision : 'Schedule pending'}` : 'Offline · saved on this device'));
   const today = dayKey(), date = parseDay(activityDate);
   const isToday = activityDate === today;
@@ -273,8 +278,7 @@ async function completeFromCard(row, control, removeCard, beforeSave, showCheck 
   const tile = control.closest('[data-card-key]');
   const departing = removeCard && !row.done && tile?.parentElement === list;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const positions = departing && !reducedMotion ? new Map([...list.children].filter(card => card.dataset.cardKey)
-    .map(card => [card.dataset.cardKey, card.getBoundingClientRect()])) : null;
+  const positions = departing ? captureCardPositions(list) : null;
   const date = activityDate;
   const timer = store.state.timer;
   const timerUsed = timer?.activityId === row.activity.id && timer.occurrenceDate === row.date;
@@ -310,17 +314,7 @@ async function completeFromCard(row, control, removeCard, beforeSave, showCheck 
     cardExitDate = null;
     const saved = await setActivityCompleted(row, !row.done, timerUsed);
     if (saved && positions && view === 'today' && activityDate === date) {
-      for (const card of list.children) {
-        const previous = positions.get(card.dataset.cardKey);
-        if (!previous) continue;
-        const rect = card.getBoundingClientRect();
-        const x = previous.left - rect.left, y = previous.top - rect.top;
-        if (x || y) {
-          card.style.setProperty('--card-shift-x', `${x}px`);
-          card.style.setProperty('--card-shift-y', `${y}px`);
-          card.classList.add('card-settling');
-        }
-      }
+      settleCards(list, positions);
     }
     if (view === 'today') {
       const replacement = $(`activity-complete-${row.activity.id}`);
@@ -546,7 +540,7 @@ function renderActiveActivityCard(row, timer) {
 }
 
 function renderCalendar() {
-  renderHeaderDate(calendarDate);
+  renderCalendarNotice();
   const state = store.state, today = dayKey(), month = calendarDate.slice(0, 7);
   const year = Number(month.slice(0, 4));
   const dates = new Map();
@@ -598,7 +592,7 @@ function renderCalendar() {
   }
   for (const event of dayEvents) {
     const entry = element('div', undefined, 'calendar-entry');
-    entry.append(element('span', event.title), element('span', 'Reservation · Time not set', 'muted'));
+    entry.append(element('span', event.title), element('span', 'Time not set', 'muted'));
     agenda.append(entry);
   }
   if (!names.length && !dayEvents.length) agenda.append(element('p', 'No events scheduled.', 'muted list-empty'));
@@ -1619,11 +1613,11 @@ $('activity-done-toggle').addEventListener('click', () => showActivityStatus(tru
 $('calendar-today').addEventListener('click', () => { calendarDate = dayKey(); renderCalendar(); });
 $('calendar-prev').addEventListener('click', () => moveCalendarMonth(-1));
 $('calendar-next').addEventListener('click', () => moveCalendarMonth(1));
-$('birthday-banner').addEventListener('click', () => {
+$('calendar-banner').addEventListener('click', () => {
   lastInteraction = Date.now();
-  const date = $('birthday-banner').dataset.date;
-  if (!validDay(date)) return;
-  calendarDate = date;
+  const event = nextCalendarEvent(store.state);
+  if (!event) return;
+  calendarDate = event.date;
   navigate('calendar', true);
 });
 $('list-add').addEventListener('click', () => checklistEditor());

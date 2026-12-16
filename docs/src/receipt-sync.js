@@ -35,10 +35,15 @@ export function createReceiptSync({ store, commit, notice }) {
           const keys = new Set((state.birthdays ?? []).map(birthdayKey));
           return birthdays.filter(item => !keys.has(birthdayKey(item)));
         };
-        const missingEvents = state => events.filter(item => !(state.calendarEvents ?? []).some(existing => existing.id === item.id));
-        if (missingBirthdays(store.state).length || missingEvents(store.state).length) commit(next => {
+        const sharedEvents = state => (state.calendarEvents ?? []).filter(item => item.id.startsWith('chat-'));
+        const saved = new Map(sharedEvents(store.state).map(item => [item.id, item]));
+        const eventsChanged = saved.size !== events.length || events.some(item =>
+          saved.get(item.id)?.date !== item.date || saved.get(item.id)?.title !== item.title);
+        if (missingBirthdays(store.state).length || eventsChanged) commit(next => {
           addBirthdays(next, missingBirthdays(next));
-          (next.calendarEvents ??= []).push(...missingEvents(next));
+          if (eventsChanged) next.calendarEvents = [
+            ...(next.calendarEvents ?? []).filter(item => !item.id.startsWith('chat-')), ...events
+          ];
         }, 'Shared calendar synced.');
       } catch {
         notice('Shared calendar could not sync. Local data is unchanged.', true);
