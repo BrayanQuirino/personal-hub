@@ -113,7 +113,7 @@ function renderCalendarNotice() {
   renderHeaderDate(view === 'calendar' ? calendarDate : view === 'today' ? activityDate : today);
 }
 function scheduleSummary(schedule) {
-  const repeat = { once: 'Once · stays until complete', daily: 'Every day', weekly: 'Every week', interval: `Every ${schedule.intervalDays} days` };
+  const repeat = { once: 'Once · stays until complete', daily: 'Every day', weekly: 'Every week', monthly: `Every month (day ${parseDay(schedule.startDate).getDate()})`, interval: `Every ${schedule.intervalDays} days` };
   return `${repeat[schedule.frequency]}${schedule.startTime ? ` · ${schedule.startTime}` : ''} · ${schedule.minutes} min per session`;
 }
 function clockTime(milliseconds) {
@@ -617,7 +617,7 @@ function activityEditor(id, startDate = dayKey()) {
   const title = field(form, 'Activity name', 'text', activity?.title ?? ''); title.required = true; title.maxLength = 120;
   const details = field(form, 'Details (optional)', 'textarea', activity?.details ?? ''); details.maxLength = 4000;
   const category = choice(form, 'Category', CATEGORIES.map(item => [item, item]), activity?.category ?? 'Personal');
-  const frequency = choice(form, 'Repeat', [['once', 'Once (until complete)'], ['daily', 'Every day'], ['weekly', 'Every week'], ['interval', 'Every N days']], existing?.frequency ?? 'once');
+  const frequency = choice(form, 'Repeat', [['once', 'Once (until complete)'], ['daily', 'Every day'], ['weekly', 'Every week'], ['monthly', 'Every month (day of start date)'], ['interval', 'Every N days']], existing?.frequency ?? 'once');
   const interval = field(form, 'Days between sessions', 'number', existing?.intervalDays ?? 3);
   interval.min = 2; interval.max = MAX_REPEAT_DAYS; interval.step = 1;
   const grid = element('div', undefined, 'form-grid'); form.append(grid);
