@@ -862,5 +862,36 @@
       "category": "Transport",
       "lines": []
     }
+  ],
+  "priceCorrections": [
+    {
+      "merchant": "Walmart",
+      "date": "2026-12-15",
+      "totalCents": 53200,
+      "lines": [
+        {
+          "name": "Great Value Premium Household Paper",
+          "cents": 4900,
+          "correctedCents": 1633
+        },
+        {
+          "name": "Blanca N 1",
+          "cents": 4000,
+          "correctedCents": 1333
+        }
+      ]
+    },
+    {
+      "merchant": "Sam's Club",
+      "date": "2026-12-15",
+      "totalCents": 135000,
+      "lines": [
+        {
+          "name": "Cottonelle Toilet Paper",
+          "cents": 25500,
+          "correctedCents": 8500
+        }
+      ]
+    }
   ]
 }
