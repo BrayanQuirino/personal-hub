@@ -1,6 +1,61 @@
 import { applyTimedRoutinePlan, toggleArchive, dayKey, receiptKey, saveReceipt, setStock, productKey, STOCK_UNITS, validDay, CATEGORIES, validStartTime, scheduleOn, saveActivity, parseDay, addBirthdays, birthdayKey, MAX_BIRTHDAYS, initializeChecklists } from './domain.js';
 import { validateReceipt, parseRoutinePlan } from './schema.js';
 
+// The feed is append-only: price corrections retain the original receipt fingerprint
+// so previously imported receipts can be updated without re-adding inventory.
+export function sharedReceiptEntries(feed, today) {
+  const original = feed.receipts.map(validateReceipt);
+  const corrections = feed.priceCorrections ?? [];
+  if (!Array.isArray(corrections) || corrections.length > 10000) throw new Error('Invalid price corrections.');
+  const replacements = new Map();
+  for (const correction of corrections) {
+    const matches = original.filter(receipt => receipt.merchant === correction.merchant &&
+      receipt.date === correction.date && receipt.totalCents === correction.totalCents);
+    if (matches.length !== 1 || !Array.isArray(correction.lines) || !correction.lines.length)
+      throw new Error('Invalid price correction receipt.');
+    const receipt = matches[0], key = receiptKey(receipt);
+    if (replacements.has(key)) throw new Error('Duplicate price correction.');
+    let reduction = 0;
+    const updated = receipt.lines.map(line => {
+      const edits = correction.lines.filter(edit => edit.name === line.name && edit.cents === line.cents);
+      if (!edits.length) return line;
+      if (edits.length !== 1 || !Number.isInteger(edits[0].correctedCents) ||
+          edits[0].correctedCents < 0 || edits[0].correctedCents > line.cents)
+        throw new Error('Invalid price correction amount.');
+      reduction += line.cents - edits[0].correctedCents;
+      return { ...line, cents: edits[0].correctedCents };
+    });
+    for (const edit of correction.lines) {
+      if (receipt.lines.filter(line => line.name === edit.name && line.cents === edit.cents).length !== 1)
+        throw new Error('Invalid price correction item.');
+    }
+    replacements.set(key, validateReceipt({ ...receipt, totalCents: receipt.totalCents - reduction, lines: updated }));
+  }
+  const keys = new Set();
+  return original.filter(receipt => receipt.date <= today).map(receipt => {
+    const originalKey = receiptKey(receipt), corrected = replacements.get(originalKey) ?? receipt;
+    const key = receiptKey(corrected);
+    if (keys.has(key)) throw new Error('Duplicate receipt in feed.');
+    keys.add(key);
+    return { originalKey, key, receipt: corrected };
+  });
+}
+
+export function sharedReceiptsNeedSync(state, entries) {
+  const existing = new Set((state.spending?.receipts ?? []).map(receiptKey));
+  return entries.some(entry => !existing.has(entry.key));
+}
+
+export function syncSharedReceiptEntries(state, entries, today) {
+  for (const entry of entries) {
+    const saved = state.spending?.receipts ?? [];
+    if (saved.some(receipt => receiptKey(receipt) === entry.key)) continue;
+    const previous = saved.find(receipt => receiptKey(receipt) === entry.originalKey);
+    if (previous) Object.assign(previous, entry.receipt);
+    else saveReceipt(state, entry.receipt, today);
+  }
+}
+
 // Public, append-only receipt feed. Local stock and other device data stay local.
 export function createReceiptSync({ store, commit, notice }) {
   let running = false;
@@ -194,19 +249,9 @@ export function createReceiptSync({ store, commit, notice }) {
       if (feed?.format !== 'personal-hub-shared-receipts' || feed.version !== 1 || feed.currency !== 'MXN' ||
           !Array.isArray(feed.receipts) || feed.receipts.length > 10000) throw new Error('Invalid receipt feed.');
       const today = dayKey();
-      const incoming = feed.receipts.map(validateReceipt).filter(item => item.date <= today);
-      const keys = new Set();
-      for (const item of incoming) {
-        const key = receiptKey(item);
-        if (keys.has(key)) throw new Error('Duplicate receipt in feed.');
-        keys.add(key);
-      }
-      const missing = state => {
-        const existing = new Set((state.spending?.receipts ?? []).map(receiptKey));
-        return incoming.filter(item => !existing.has(receiptKey(item)));
-      };
-      if (missing(store.state).length) commit(next => {
-        for (const receipt of missing(next)) saveReceipt(next, receipt, today);
+      const entries = sharedReceiptEntries(feed, today);
+      if (sharedReceiptsNeedSync(store.state, entries)) commit(next => {
+        syncSharedReceiptEntries(next, entries, today);
       }, 'Shared receipts synced.');
       // Stock counts are separate from purchases and are applied once per backup.
       try {
