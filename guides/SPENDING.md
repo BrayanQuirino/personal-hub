@@ -1,6 +1,12 @@
 # Spending and Inventory
 
-Open **Spending → Overview** to see recorded MXN expenses by month and a chart for the current local week, Monday through Sunday. In **Settings → Spending**, **Add expense** records a total without updating stock and **Count product** sets the amount currently on hand. Reuse the same product name and unit in subsequent imports, or change them in the receipt review to match the existing product.
+Open **Spending → Overview** to see recorded MXN expenses. **Spending over time** starts with the current local week, Monday through Sunday. Pinch on the chart or select **Daily**, **Weekly**, **Monthly** or **Yearly** to change scale. Swipe horizontally on the chart or use the arrows to change periods. Daily shows the day's total and a list of receipts because receipts record the date only. Weekly and monthly show daily bars. Yearly shows monthly bars.
+
+In **Settings → Spending**, **Add expense** records a total without updating stock and **Count product** sets the amount currently on hand. Reuse the same product name and unit in subsequent imports, or change them in the receipt review to match the existing product.
+
+## Monthly forecast
+
+The next calendar month is estimated independently of the selected chart period. The model needs recorded purchases in at least three complete months covering at least eight weeks, with a purchase in the last 45 days. It uses up to 12 complete months and gives more weight to recent daily category spending. It adjusts variable spending modestly using the last four complete weeks and the four before them, caps atypical observations, and adds stable monthly payments detected by merchant, category, cadence and amount. A range based on the spread of adjusted historical months is available with at least six observed months. It is an indication of past variability. The historical comparison uses actual monthly totals, including exceptional purchases. Forecast values stay out of the ledger and actual spending totals.
 
 ## Receipt import
 
@@ -28,7 +34,7 @@ Categories are Groceries, Household, Eating out, Transport, Health and Other. Un
 
 ## Stock and another iPhone
 
-Tap the checkmark in the top-right corner of a product to switch between **In stock** and **Out of stock**. Returning an item restores its saved count and reverses the depletion entry, even after a reload. An older item without a saved count moves to **In stock** with **Count needed**. To supply the count, use **Count product** with the same name and unit. A measured cycle runs from the purchase that started the stock until the stock reaches zero. Adding more before running out extends that cycle. A manual adjustment clears the start date when the quantity changes.
+Use the **Category** filter to narrow the inventory table. Search displays matching products in separate **In stock** and **Out of stock** groups. Tap the checkmark in the **Status** column to switch between them. Returning an item restores its saved count and reverses the depletion entry, even after a reload. An older item without a saved count moves to **In stock** with **Count needed**. To supply the count, use **Count product** with the same name and unit. A measured cycle runs from the purchase that started the stock until the stock reaches zero. Adding more before running out extends that cycle. A manual adjustment clears the start date when the quantity changes.
 
 Use **−** and **+** to remove or add one unit, pack, carton, bottle or bag. **−** moves the product to **Out of stock** when its count reaches zero. **+** on an out-of-stock product starts a fresh count at one. The checkmark still restores the previous count when available.
 

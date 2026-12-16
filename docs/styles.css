@@ -257,7 +257,7 @@
 .progress-number strong{font-family:var(--numbers);font-size:21px;line-height:1;font-weight:650;margin-right:2px;color:var(--accent)}
 .progress-card progress{height:5px;background:#354761}
 .progress-card progress::-webkit-progress-bar{background:#354761}
-.activity-list,.stock-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:3px 2px}
+.activity-list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:3px 2px}
 .activity-card{
   --tile-ink:#fff;
   --tile-button:#11172863;
@@ -296,9 +296,8 @@
 .activity-play svg,.activity-complete svg,.stock-toggle svg{width:18px;height:18px}
 .activity-play svg{fill:currentColor;stroke:none}
 .activity-card.is-done .activity-complete,.stock-toggle[data-available="true"]{color:var(--accent);background:var(--surface-2)}
-:is(.activity-card,.stock-tile).card-completing{animation:activity-card-shrink 420ms cubic-bezier(.42,0,.55,1) both;pointer-events:none}
-:is(.activity-card,.stock-tile).card-settling{animation:activity-card-settle 350ms cubic-bezier(.2,.75,.28,1) both}
-.card-exit-overlay{position:fixed;overflow:hidden;pointer-events:none;z-index:2}
+.activity-card.card-completing{animation:activity-card-shrink 420ms cubic-bezier(.42,0,.55,1) both;pointer-events:none}
+:is(.activity-card,.stock-row).card-settling{animation:activity-card-settle 350ms cubic-bezier(.2,.75,.28,1) both}
 .step-completing,.card-completing button:disabled{color:var(--accent);opacity:1}
 .step-completing{animation:activity-step-check 200ms ease-out both}
 @keyframes activity-card-shrink{
@@ -310,8 +309,8 @@
 @keyframes activity-step-check{from{opacity:.65}to{opacity:1}}
 @keyframes activity-card-fade{from{opacity:1}to{opacity:0}}
 @media(prefers-reduced-motion:reduce){
-  :is(.activity-card,.stock-tile).card-completing{animation:activity-card-fade 180ms ease-out both}
-  :is(.activity-card,.stock-tile).card-settling{animation:none}
+  .activity-card.card-completing{animation:activity-card-fade 180ms ease-out both}
+  :is(.activity-card,.stock-row).card-settling{animation:none}
 }
 .activity-card-active{
   display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;gap:5px;padding:8px 9px;
@@ -371,13 +370,30 @@
 .spending-amount{display:block;font:600 clamp(30px,9vw,42px)/1.2 var(--numbers);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .spending-total .hint{margin-top:4px}
 #spending-summary h2{margin:12px 0 3px}
-.spending-week figcaption{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 12px}
-#spending-summary .spending-week h2{margin:0;font-size:17px}
-.spending-week .spending-amount{font-size:clamp(16px,4vw,23px);overflow-wrap:anywhere}
-.spending-week .chart{height:clamp(70px,24dvh,154px);margin-top:12px}
-.spending-week .chart-legend{gap:4px;list-style:none;padding:0;margin-bottom:0}
-.spending-week .chart-legend li{flex:1;min-width:0;text-align:center}
-.spending-search{margin-bottom:4px}
+.spending-chart figcaption,.forecast-heading{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 12px}
+#spending-summary :is(.spending-chart,.spending-forecast) h2{margin:0;font-size:17px}
+:is(.spending-chart,.spending-forecast) .spending-amount{font-size:clamp(18px,4vw,25px)}
+.spending-scales{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:10px 0 5px}
+.spending-scales .chart-scale{min-width:0;min-height:44px;padding:4px 2px}
+.spending-scales .chart-scale[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);font-weight:700}
+.spending-period{margin:2px 0;gap:4px}
+.spending-period-date{text-align:center;font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.spending-chart-surface{touch-action:pan-y}
+.spending-chart .chart{height:clamp(70px,24dvh,154px);margin:8px 0 5px;animation:spending-chart-enter 180ms ease-out}
+.spending-chart .chart-bar{min-width:0}
+.spending-chart-surface[data-period=day] .chart-bar{max-width:72px;margin-inline:auto}
+.spending-chart :is(.chart,.chart-legend){gap:2px}
+.spending-chart .chart-legend{margin:0}
+.spending-chart .chart-legend span{flex:1;min-width:0;text-align:center;white-space:nowrap}
+.spending-chart-details{margin-top:2px}
+.spending-figures{display:grid;list-style:none;padding:0;margin:0;font-size:13px}
+.spending-figures li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:6px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.spending-figures strong{font-family:var(--numbers);text-align:right}
+.spending-forecast{background:linear-gradient(165deg,#be9cff12,transparent 65%),var(--surface);border-style:dashed;border-color:#be9cff75}
+.spending-forecast .spending-amount{margin:7px 0;color:#d6bfff}
+.spending-forecast .spending-figures{margin-top:8px}
+.forecast-category::before{content:"";display:inline-block;width:6px;height:6px;border:1px solid var(--slice-color);border-radius:50%;margin:0 6px 2px 0}
+@keyframes spending-chart-enter{from{opacity:.35}to{opacity:1}}
 .field input,.field textarea,.field select{font-size:16px}
 .spending-line{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;padding:6px 0;text-align:left;border-bottom:1px solid var(--line)}
 .spending-line strong{font-size:14px;overflow-wrap:anywhere}
@@ -408,31 +424,42 @@
 .meal-step-copy{min-width:0;display:grid;gap:2px;line-height:1.15;overflow-wrap:anywhere}
 .meal-step-copy strong{font-size:clamp(11px,3.6vw,16px)}
 .meal-step-copy span{font-size:11px;font-variant-numeric:tabular-nums}
-.stock-tile{
-  --tile-ink:#fff;--tile-button:#11172863;--tile-target:44px;
-  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;
-  align-self:start;gap:4px;width:100%;min-width:0;min-height:0;aspect-ratio:1;overflow:hidden;
-  padding:7px;border:1px solid #ffffff19;border-radius:16px;
-  text-align:left;background:#24496b;color:var(--tile-ink);
+.stock-filters{display:flex;gap:8px}
+.stock-filters .field{flex:1 1 0;min-width:0;margin-bottom:4px}
+.stock-filters :is(input,select){min-height:44px;padding-block:6px}
+.stock-filters .stock-category-filter{flex:0 1 clamp(140px,44%,210px)}
+.stock-table{
+  --tile-ink:var(--text);--tile-button:var(--surface-2);--tile-target:44px;--stock-step-width:clamp(36px,10vw,44px);
+  table-layout:fixed;border-collapse:separate;border-spacing:0;margin-top:6px;line-height:1.2;
 }
-.stock-tile.has-stock-action{grid-template-columns:minmax(0,1fr) var(--tile-target)}
-.stock-tile-description{grid-area:2 / 1;display:grid;gap:2px;min-width:0;line-height:1.2;overflow-wrap:anywhere}
-.stock-tile-actions{grid-area:1 / 2 / 3;display:flex;flex-direction:column;justify-content:space-between;align-items:center;min-height:0}
-.stock-tile .stock-toggle{position:static}
-.stock-stepper{display:grid;width:100%}
-.stock-step{display:grid;place-items:center;width:100%;height:clamp(34px,5.6vh,44px);padding:0;color:var(--tile-ink);font-size:18px;line-height:1}
-.stock-stepper .stock-step{background:var(--tile-button);border:1px solid #ffffff4f}
-.stock-step:first-child{border-radius:10px 10px 0 0}
-.stock-step:last-child{border-radius:0 0 10px 10px;border-top:0}
-.stock-tile button:focus-visible,.stock-tile:focus-visible{outline-offset:-3px}
-.stock-tile[data-group="Pantry"]{background:#694322}
-.stock-tile[data-group="Produce"]{background:#18543c}
-.stock-tile[data-group="Household"]{background:#503674}
-.stock-art{grid-area:1 / 1;display:block;width:100%;height:100%;min-width:0;min-height:0;object-fit:contain}
-.stock-tile strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:clamp(13px,3.7vw,15px);line-height:1.2}
-.stock-count{font-size:12px}
-.stock-quantity{font:700 clamp(13px,2.8vw,16px)/1.15 var(--numbers);font-variant-numeric:tabular-nums}
-.stock-cycle{font-size:11px;line-height:1.2}
+.stock-col-quantity{width:clamp(60px,20vw,125px)}
+.stock-col-controls{width:calc(var(--stock-step-width) * 2)}
+.stock-col-status{width:44px}
+.stock-table th,.stock-table td{padding:4px 3px;text-align:left;vertical-align:middle;overflow-wrap:anywhere}
+.stock-table thead th{padding-block:8px;font-size:11px}
+.stock-table :is(.stock-controls-cell,.stock-status-cell){padding-inline:0}
+.stock-table thead th:nth-child(n+3){text-align:center}
+.stock-row>*{background:var(--surface)}
+.stock-product{display:flex;gap:5px;align-items:flex-start;font-size:13px;font-weight:650;color:var(--text)}
+.stock-product>span{min-width:0}
+.stock-art{
+  display:block;width:clamp(24px,7vw,36px);aspect-ratio:1;flex:none;padding:2px;object-fit:contain;
+  border-radius:7px;background:var(--stock-group-color,#24496b);
+}
+.stock-row[data-group="Pantry"]{--stock-group-color:#694322}
+.stock-row[data-group="Produce"]{--stock-group-color:#18543c}
+.stock-row[data-group="Household"]{--stock-group-color:#503674}
+.stock-quantity{font:700 12px/1.2 var(--numbers)}
+.stock-cycle,.stock-category-name{display:block;margin-top:2px;font-size:10px;font-weight:400;color:var(--muted)}
+.stock-stepper{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.stock-step,.stock-table .stock-toggle{position:static;display:grid;place-items:center;width:100%;height:44px;padding:0;border:0;background:none}
+.stock-step{font-size:19px;color:var(--accent)}
+.stock-step:active,.stock-table .stock-toggle:active{background:var(--surface-2)}
+.stock-table button:focus-visible{outline-offset:-3px;border-radius:8px}
+.stock-exit-overlay{position:fixed;overflow:hidden;pointer-events:none;z-index:2}
+.stock-row-exiting{margin:0;animation:stock-row-exit 300ms ease-out both}
+@keyframes stock-row-exit{to{opacity:0;transform:translateX(-12px)}}
+@media(prefers-reduced-motion:reduce){.spending-chart .chart,.stock-row-exiting{animation:none}}
 .insights-daily-progress{display:grid;gap:5px;padding:5px 0 6px}
 .insights-daily-progress h2{font-size:15px;color:var(--text)}
 .chart-card{margin-inline:0;padding:14px clamp(10px,3vw,16px)}
@@ -493,7 +520,7 @@
 @media (max-width:600px) and (orientation:portrait){
   .app-header{padding-top:0}
 }
-@media (max-width:650px){.activity-list,.stock-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}
+@media (max-width:650px){.activity-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}
 @media (orientation:landscape) and (max-height:500px){
   .app-shell{
     padding-block:env(safe-area-inset-top) env(safe-area-inset-bottom);
@@ -505,7 +532,6 @@
   .brand-mark{width:27px;height:27px}
   .day-navigation{margin:0}
   .activity-list{grid-template-columns:repeat(auto-fill,minmax(min(100%,125px),1fr));gap:7px}
-  .stock-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,136px),1fr));gap:7px}
   .top-nav{margin:0;overflow:visible}
   .app-footer{display:none}
   .notice:not(:empty){padding:2px 0}

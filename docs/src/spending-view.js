@@ -1,13 +1,15 @@
-import { adjustStockUnit, dayKey, isInStock, parseDay, periodBounds, productKey, receiptKey, saveReceipt, setStock, spendingSummary,
-  stockGroup, toggleStockAvailability, weeklySpending, COUNTABLE_STOCK_UNITS, MAX_STOCK_QUANTITY, SPENDING_CATEGORIES, STOCK_UNITS, STOCK_GROUPS } from './domain.js';
+import { adjustStockUnit, dayKey, isInStock, monthlySpendingForecast, parseDay, periodBounds, productKey, receiptKey, saveReceipt, setStock, spendingSummary,
+  stockGroup, toggleStockAvailability, COUNTABLE_STOCK_UNITS, MAX_STOCK_QUANTITY, SPENDING_CATEGORIES, STOCK_UNITS, STOCK_GROUPS } from './domain.js';
 import { decodeReceipt, MAX_RECEIPT_BYTES, validateReceipt } from './schema.js';
 import { icon } from './activity-icons.js';
 import { inventoryImage } from './inventory-art.js';
-import { animateCardDeparture, captureCardPositions, settleCards } from './card-motion.js';
+import { animateRowDeparture, captureCardPositions, settleCards } from './card-motion.js';
+import { createExpenseChart } from './spending-chart.js';
 
 const money = new Intl.NumberFormat('en-MX', { style: 'currency', currency: 'MXN', currencyDisplay: 'narrowSymbol' });
 const percent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 1 });
-const weekday = new Intl.DateTimeFormat('en', { weekday: 'short' });
+const signedPercent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' });
+const monthLabel = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' });
 const spendingColors = { Groceries: '#be9cff', Household: '#ffbc79', 'Eating out': '#76ddbd',
   Transport: '#84baff', Health: '#ff93ad', Other: '#aab7cc' };
 const amount = cents => money.format(cents / 100);
@@ -21,10 +23,16 @@ export function createSpendingView({ $, store, commit, element, button, openDial
   modal, modalBody, field, choice, check, formError, formatDate, notice }) {
   let month = '';
   let stockStatus = 'in';
-  let selectedGroup = '';
   const receipts = () => store.state.spending?.receipts ?? [];
   const products = () => store.state.spending?.products ?? [];
   const summary = $('spending-summary'), stock = $('spending-stock'), search = $('product-search');
+  const categoryFilter = $('stock-category');
+  categoryFilter.append(...STOCK_GROUPS.map(group => {
+    const option = element('option', group);
+    option.value = group;
+    return option;
+  }));
+  const expenseChart = createExpenseChart({ element, button, amount });
 
   function line(label, detail, value) {
     const row = element('div', undefined, 'spending-line');
@@ -36,41 +44,40 @@ export function createSpendingView({ $, store, commit, element, button, openDial
     return row;
   }
 
-  function weeklyChart(today) {
-    const { daily, total } = weeklySpending(receipts(), today);
-    const figure = element('figure', undefined, 'chart-card spending-week');
-    const caption = element('figcaption');
-    caption.append(element('h2', 'Spending this week'), element('strong', `${amount(total)} MXN`, 'spending-amount'));
-    const plot = element('div', undefined, 'chart');
-    plot.setAttribute('aria-hidden', 'true');
-    const labels = element('ol', undefined, 'chart-legend');
-    labels.setAttribute('role', 'list');
-    const max = Math.max(1, ...daily.values());
-    for (const [date, cents] of daily) {
-      const day = weekday.format(parseDay(date));
-      const label = `${day}, ${formatDate(date)} · ${amount(cents)} MXN`;
-      const bar = element('div', undefined, 'chart-bar');
-      const fill = element('span');
-      fill.style.height = `${cents / max * 100}%`;
-      bar.append(fill);
-      bar.title = label;
-      plot.append(bar);
-      const item = element('li');
-      const short = element('span', day);
-      short.setAttribute('aria-hidden', 'true');
-      item.title = label;
-      item.append(short, element('span', label, 'sr-only'));
-      labels.append(item);
+  function renderForecast(records, today) {
+    const forecast = monthlySpendingForecast(records, today);
+    const section = element('section', undefined, 'chart-card spending-forecast');
+    const header = element('header', undefined, 'forecast-heading');
+    header.append(element('h2', 'Monthly spending forecast'), element('p', monthLabel.format(parseDay(forecast.nextMonth)), 'muted'));
+    section.append(header);
+    if (forecast.total === undefined) {
+      section.append(element('p', 'Not enough recent spending history for a forecast. At least three complete months with spending across eight weeks are needed.', 'hint'));
+      return section;
     }
-    figure.append(caption, plot, labels);
-    return figure;
+    section.append(element('strong', `${amount(forecast.total)} MXN`, 'spending-amount'),
+      element('p', `${signedPercent.format(forecast.total / forecast.historicalAverage - 1)} vs. historical monthly average of ${amount(forecast.historicalAverage)}`, 'hint'));
+    const range = forecast.range;
+    if (range && range[0] < range[1]) {
+      section.append(element('p', `Expected range · ${amount(range[0])} – ${amount(range[1])} MXN`, 'muted'));
+    }
+    const list = element('ul', undefined, 'spending-figures');
+    for (const [category, cents] of forecast.categories) {
+      const item = element('li');
+      const name = element('span', category, 'forecast-category');
+      name.style.setProperty('--slice-color', spendingColors[category]);
+      item.append(name, element('strong', amount(cents)));
+      list.append(item);
+    }
+    section.append(list);
+    return section;
   }
 
   function renderSummary() {
     const today = dayKey();
     const monthKey = month || today.slice(0, 7);
     const { start, end } = periodBounds('month', monthKey, today);
-    const current = spendingSummary(receipts(), start, end);
+    const records = receipts();
+    const current = spendingSummary(records, start, end);
     summary.replaceChildren();
     const heading = element('div', undefined, 'spending-total');
     heading.append(element('span', month ? 'Spent in selected month' : 'Spent this month'),
@@ -82,13 +89,13 @@ export function createSpendingView({ $, store, commit, element, button, openDial
       const previousEnd = dayKey(previous);
       const previousStart = `${previousEnd.slice(0, 7)}-01`;
       const comparableEnd = `${previousEnd.slice(0, 8)}${String(Math.min(Number(today.slice(-2)), previous.getDate())).padStart(2, '0')}`;
-      const comparable = spendingSummary(receipts(), previousStart, comparableEnd);
+      const comparable = spendingSummary(records, previousStart, comparableEnd);
       if (comparable.entries.length) {
         const change = current.total - comparable.total;
         heading.append(element('p', `${change > 0 ? '+' : change < 0 ? '−' : ''}${amount(Math.abs(change))} vs. same period last month`, 'hint'));
       }
     }
-    summary.append(heading, weeklyChart(today));
+    summary.append(heading, expenseChart(records, today), renderForecast(records, today));
     const selector = field(summary, 'Month', 'month', monthKey);
     selector.min = '2000-01'; selector.max = today.slice(0, 7);
     selector.addEventListener('change', () => {
@@ -245,41 +252,19 @@ export function createSpendingView({ $, store, commit, element, button, openDial
     modalBody.append(form);
   }
 
-  function stockTile(group, name, detail, { onClick, toggle, stepper, cycle }) {
-    const tile = onClick ? button('', onClick, 'stock-tile') : element('article', undefined, 'stock-tile');
-    tile.dataset.group = group;
-    const image = element('img', undefined, 'stock-art');
-    image.src = inventoryImage(group, toggle ? name : '');
-    image.alt = ''; image.decoding = 'async'; image.loading = 'lazy';
-    tile.append(image);
-    if (toggle) {
-      const actions = element('div', undefined, 'stock-tile-actions');
-      actions.append(toggle);
-      if (stepper) actions.append(stepper);
-      tile.classList.add('has-stock-action');
-      tile.append(actions);
-    }
-    const description = element('span', undefined, 'stock-tile-description');
-    const label = element('strong', name);
-    label.title = name;
-    description.append(label, element('span', detail, toggle ? 'stock-quantity' : 'stock-count'));
-    if (cycle) description.append(element('small', cycle, 'stock-cycle'));
-    tile.append(description);
-    return tile;
-  }
-
   function changeStock(control, mutator, message) {
-    const tile = control.closest('[data-card-key]');
-    const grid = tile.parentElement;
-    const positions = captureCardPositions(grid);
-    const controls = [...grid.querySelectorAll('.stock-toggle')];
-    const index = controls.indexOf(tile.querySelector('.stock-toggle'));
+    const row = control.closest('tr');
+    const list = $('stock-products');
+    const selector = '.stock-row';
+    const positions = captureCardPositions(list, selector);
+    const controls = [...list.querySelectorAll('.stock-toggle')];
+    const index = controls.indexOf(row.querySelector('.stock-toggle'));
     const fallback = controls[index + 1] ?? controls[index - 1];
-    const hadFocus = tile.contains(document.activeElement);
+    const hadFocus = row.contains(document.activeElement);
     const saved = commit(mutator, message);
     const replacement = $(control.id);
-    if (saved && !$(controls[index].id)) animateCardDeparture(tile, positions?.get(tile.dataset.cardKey), $('content'));
-    settleCards(document.querySelector('#stock-products .stock-product-grid'), positions);
+    if (saved && !$(controls[index].id)) animateRowDeparture(row, positions?.get(row.dataset.cardKey), $('content'));
+    settleCards(list, positions, selector);
     if (hadFocus) {
       const target = replacement && !replacement.disabled ? replacement :
         $(controls[index].id) ?? (fallback && $(fallback.id)) ?? $(stockStatus === 'in' ? 'stock-in' : 'stock-out');
@@ -287,40 +272,23 @@ export function createSpendingView({ $, store, commit, element, button, openDial
     }
   }
 
-  function renderInventory() {
-    const list = $('stock-products');
-    list.replaceChildren();
-    const query = search.value.trim().toLowerCase(), all = products();
-    const inCount = all.filter(isInStock).length;
-    $('stock-in').textContent = `In stock · ${inCount}`;
-    $('stock-out').textContent = `Out of stock · ${all.length - inCount}`;
-    $('stock-in').setAttribute('aria-pressed', String(stockStatus === 'in' && !query));
-    $('stock-out').setAttribute('aria-pressed', String(stockStatus === 'out' && !query));
-    $('stock-back').hidden = !selectedGroup && !query;
-    const groupsVisible = !query && !selectedGroup && stockStatus === 'in';
-    $('stock-heading').textContent = query ? 'Search results' : selectedGroup || (groupsVisible ? 'Categories' : 'Out of stock');
-    if (groupsVisible) {
-      const categories = element('div', undefined, 'stock-grid');
-      STOCK_GROUPS.forEach(group => {
-        const count = all.filter(item => isInStock(item) && groupFor(item) === group).length;
-        categories.append(stockTile(group, group, `${count} ${count === 1 ? 'product' : 'products'}`, { onClick: () => {
-          selectedGroup = group; renderInventory(); $('stock-back').focus();
-        } }));
-      });
-      list.append(categories);
-      if (inCount) list.append(element('h3', 'All in stock', 'section-label'));
+  function stockTable(visible, title) {
+    const table = element('table', undefined, 'stock-table');
+    table.setAttribute('aria-label', title);
+    const columns = element('colgroup');
+    const head = element('thead');
+    const labels = element('tr');
+    for (const name of ['Product', 'Quantity', 'Controls', 'Status']) {
+      columns.append(element('col', undefined, `stock-col-${name.toLowerCase()}`));
+      const label = element('th', name);
+      label.scope = 'col';
+      labels.append(label);
     }
-    const visible = all.filter(item => query ? item.name.toLowerCase().includes(query) :
-      isInStock(item) === (stockStatus === 'in') && (!selectedGroup || groupFor(item) === selectedGroup))
-      .sort((a, b) => Number(isInStock(b)) - Number(isInStock(a)) || a.name.localeCompare(b.name));
-    if (!visible.length) {
-      list.append(element('p', query ? 'No matching products.' : 'No products here yet.', 'muted'));
-      return;
-    }
-    const grid = element('div', undefined, 'stock-grid stock-product-grid');
+    head.append(labels);
+    const body = element('tbody');
     for (const product of visible) {
       const available = isInStock(product);
-      const detail = product.availableWithoutCount ? 'Count needed' : available ? stockLabel(product) : 'Out of stock';
+      const detail = product.availableWithoutCount ? 'Count needed' : stockLabel(product);
       const days = product.cycles.at(-1)?.days;
       const cycle = days === undefined ? '' : `Last cycle: ${days} ${days === 1 ? 'day' : 'days'}`;
       const action = available ? 'Mark out of stock' : 'Mark in stock';
@@ -333,9 +301,9 @@ export function createSpendingView({ $, store, commit, element, button, openDial
       toggle.title = action;
       toggle.dataset.available = String(available);
       toggle.append(icon('check'));
-      let stepper;
+      const controls = element('td', undefined, 'stock-controls-cell');
       if (COUNTABLE_STOCK_UNITS.includes(product.unit)) {
-        stepper = element('div', undefined, 'stock-stepper');
+        const stepper = element('div', undefined, 'stock-stepper');
         for (const [delta, symbol, label, disabled] of [
           [-1, '−', 'Decrease', product.quantity === 0],
           [1, '+', 'Increase', product.quantity + 1 > MAX_STOCK_QUANTITY]
@@ -348,12 +316,58 @@ export function createSpendingView({ $, store, commit, element, button, openDial
           control.setAttribute('aria-label', `${label} ${product.name} by one ${product.unit}. ${detail}`);
           stepper.append(control);
         }
+        controls.append(stepper);
       }
-      const tile = stockTile(groupFor(product), product.name, detail, { toggle, stepper, cycle });
-      tile.dataset.cardKey = product.id;
-      grid.append(tile);
+      const group = groupFor(product);
+      const productCell = element('th');
+      productCell.scope = 'row';
+      const copy = element('span', undefined, 'stock-product');
+      const image = element('img', undefined, 'stock-art');
+      image.src = inventoryImage(group, product.name);
+      image.alt = '';
+      image.loading = 'lazy';
+      image.decoding = 'async';
+      const name = element('span', product.name);
+      name.append(element('small', group, 'stock-category-name'));
+      copy.append(image, name);
+      productCell.append(copy);
+      const quantity = element('td', undefined, 'stock-quantity-cell');
+      quantity.append(element('span', detail, 'stock-quantity'));
+      if (cycle) quantity.append(element('small', cycle, 'stock-cycle'));
+      const status = element('td', undefined, 'stock-status-cell');
+      status.append(toggle);
+      const row = element('tr', undefined, 'stock-row');
+      row.dataset.cardKey = product.id;
+      row.dataset.group = group;
+      row.append(productCell, quantity, controls, status);
+      body.append(row);
     }
-    list.append(grid);
+    table.append(columns, head, body);
+    return table;
+  }
+
+  function renderInventory() {
+    const list = $('stock-products');
+    const query = search.value.trim().toLowerCase(), all = products();
+    const inCount = all.filter(isInStock).length;
+    $('stock-in').textContent = `In stock · ${inCount}`;
+    $('stock-out').textContent = `Out of stock · ${all.length - inCount}`;
+    $('stock-in').setAttribute('aria-pressed', String(stockStatus === 'in' && !query));
+    $('stock-out').setAttribute('aria-pressed', String(stockStatus === 'out' && !query));
+    categoryFilter.closest('label').hidden = Boolean(query);
+    const selectedGroup = categoryFilter.value;
+    const visible = all.filter(product => query ? product.name.toLowerCase().includes(query) :
+      !selectedGroup || groupFor(product) === selectedGroup).sort((a, b) => a.name.localeCompare(b.name));
+    $('stock-heading').hidden = !query;
+    const sections = [];
+    for (const status of query ? ['in', 'out'] : [stockStatus]) {
+      const title = status === 'in' ? 'In stock' : 'Out of stock';
+      const rows = visible.filter(product => isInStock(product) === (status === 'in'));
+      if (query) sections.push(element('h3', title, 'section-label'));
+      sections.push(rows.length ? stockTable(rows, title) :
+        element('p', query ? 'No matching products.' : 'No products here yet.', 'muted'));
+    }
+    list.replaceChildren(...sections);
   }
 
   function render() {
@@ -369,12 +383,12 @@ export function createSpendingView({ $, store, commit, element, button, openDial
   $('spending-overview').addEventListener('click', () => pick(false));
   $('spending-inventory').addEventListener('click', () => pick(true));
   function selectStock(status) {
-    stockStatus = status; selectedGroup = ''; search.value = '';
+    stockStatus = status; search.value = '';
     renderInventory();
   }
   $('stock-in').addEventListener('click', () => selectStock('in'));
   $('stock-out').addEventListener('click', () => selectStock('out'));
-  $('stock-back').addEventListener('click', () => { selectStock('in'); search.focus(); });
+  categoryFilter.addEventListener('change', renderInventory);
   search.addEventListener('input', renderInventory);
   return {
     renderSpending: render,

@@ -86,13 +86,15 @@
         </div>
         <div id="spending-summary"></div>
         <div id="spending-stock" hidden>
-          <label class="field spending-search">Find a product<input id="product-search" type="search" placeholder="e.g. milk" autocomplete="off"></label>
+          <div class="stock-filters">
+            <label class="field">Find a product<input id="product-search" type="search" placeholder="e.g. milk" autocomplete="off"></label>
+            <label class="field stock-category-filter">Category<select id="stock-category"><option value="">All categories</option></select></label>
+          </div>
           <div class="segmented spending-tabs" role="group" aria-label="Stock status">
             <button type="button" id="stock-in" aria-pressed="true">In stock</button>
             <button type="button" id="stock-out" aria-pressed="false">Out of stock</button>
           </div>
-          <h2 id="stock-heading">Categories</h2>
-          <button type="button" id="stock-back" class="text-button" hidden>‹ All categories</button>
+          <h2 id="stock-heading" hidden>Search results</h2>
           <div id="stock-products"></div>
         </div>
       </section>

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { adjustStockUnit, isInStock, returnToStock, saveReceipt, setStock, spendingSummary, toggleStockAvailability, weeklySpending } from '../docs/src/domain.js';
+import { adjustStockUnit, expenseChart, isInStock, monthlySpendingForecast, returnToStock, saveReceipt, setStock, shiftSpendingPeriod,
+  spendingSummary, toggleStockAvailability, weeklySpending } from '../docs/src/domain.js';
 import { decodeReceipt, decodeBackup, emptyState, encodeBackup } from '../docs/src/schema.js';
 
 function receipt() {
@@ -29,6 +30,74 @@ test('weekly spending groups current receipt totals by local day across a month 
   entries.splice(1, 1);
   assert.equal(weeklySpending(entries, today).total, 2250);
   assert.equal(weeklySpending([], today).total, 0);
+});
+
+test('the spending chart moves through local periods and uses real receipts at each scale', () => {
+  const today = '2028-02-29';
+  const rows = [
+    { date: '2027-12-31', totalCents: 70 }, { date: '2028-01-31', totalCents: 100 },
+    { date: today, merchant: 'Shop A', totalCents: 200 }, { date: today, merchant: 'Shop B', totalCents: 300 },
+    { date: '2028-03-01', totalCents: 400 }
+  ];
+  const daily = expenseChart(rows, 'day', today, today);
+  assert.equal(daily.total, 500);
+  assert.deepEqual(daily.entries, [rows[3], rows[2]]);
+  const month = expenseChart(rows, 'month', today, today);
+  assert.equal(month.buckets.size, 29);
+  assert.equal(month.buckets.get('2028-02-01'), 0);
+  assert.equal(month.buckets.get(today), 500);
+  const year = expenseChart(rows, 'year', today, today);
+  assert.equal(year.buckets.size, 12);
+  assert.deepEqual([...year.buckets.values()].slice(0, 3), [100, 500, 0]);
+  assert.equal(year.total, 600);
+  assert.equal(year.end, today);
+  assert.equal(shiftSpendingPeriod('month', today, -1), '2028-01-01');
+  assert.equal(shiftSpendingPeriod('year', '2028-01-01', -1), '2027-01-01');
+  assert.equal(shiftSpendingPeriod('week', '2028-01-03', -1), '2027-12-27');
+});
+
+function forecastHistory() {
+  const records = [];
+  for (let month = 1; month <= 6; month++) {
+    const prefix = `2026-0${month}`;
+    for (const day of ['01', '08', '15', '22']) {
+      records.push({ date: `${prefix}-${day}`, merchant: 'Market', category: 'Groceries', totalCents: 2500, lines: [] });
+    }
+    records.push({ date: `${prefix}-12`, merchant: 'Subscription', category: 'Other', totalCents: 4000,
+      lines: [{ category: 'Household', cents: 2000 }] });
+  }
+  return records;
+}
+
+test('the forecast targets the next month, preserves recurring allocations and limits purchase spikes', () => {
+  const records = forecastHistory(), today = '2026-07-08';
+  const before = structuredClone(records);
+  const normal = monthlySpendingForecast(records, today);
+  assert.deepEqual(records, before);
+  assert.equal(normal.nextMonth, '2026-08-01');
+  assert.equal(normal.observedMonths, 6);
+  assert.equal(normal.historicalAverage, 14000);
+  assert.equal(normal.total, normal.categories.reduce((sum, [, cents]) => sum + cents, 0));
+  assert.equal(new Map(normal.categories).get('Household'), 2000);
+  assert.equal(new Map(normal.categories).get('Other'), 2000);
+  assert.ok(normal.range[0] <= normal.total && normal.total <= normal.range[1]);
+  const spike = { date: '2026-06-18', merchant: 'Unexpected purchase', category: 'Transport', totalCents: 500000, lines: [] };
+  const updated = monthlySpendingForecast([...records, spike], today);
+  assert.ok(updated.total > normal.total);
+  assert.ok(updated.total - normal.total < 5000);
+  assert.ok(updated.historicalAverage > normal.historicalAverage);
+  assert.deepEqual(monthlySpendingForecast([...records, { ...spike, date: '2026-08-01' }], today), normal);
+});
+
+test('the forecast withholds stale, sparse and partial-month-only data and delays the range', () => {
+  const records = forecastHistory();
+  assert.equal(monthlySpendingForecast(records.slice(-5), '2026-07-08').total, undefined);
+  assert.equal(monthlySpendingForecast(records, '2026-10-01').total, undefined);
+  assert.equal(monthlySpendingForecast(records.filter(row => row.date >= '2026-06-02'), '2026-06-30').total, undefined);
+  const shorter = monthlySpendingForecast(records.filter(row => row.date <= '2026-03-31'), '2026-04-03');
+  assert.ok(shorter.total > 0);
+  assert.equal(shorter.range, undefined);
+  assert.equal(monthlySpendingForecast([], '2026-12-15').nextMonth, '2027-01-01');
 });
 
 test('unit adjustments preserve cycles, transfer availability and round-trip in v1', () => {

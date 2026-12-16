@@ -244,32 +244,181 @@ export function saveReceipt(state, receipt, today = dayKey()) {
   }
 }
 
+function visitReceiptSpending(receipt, visit) {
+  let remainder = receipt.totalCents;
+  for (const line of receipt.lines) {
+    visit(line.category, line.cents);
+    remainder -= line.cents;
+  }
+  visit(receipt.category, remainder);
+}
+
 export function spendingSummary(receipts, start, end) {
   const entries = receipts.filter(item => item.date >= start && item.date <= end).reverse().sort((a, b) => b.date.localeCompare(a.date));
   const categories = new Map(SPENDING_CATEGORIES.map(category => [category, 0]));
   let total = 0;
   for (const receipt of entries) {
     total += receipt.totalCents;
-    let remainder = receipt.totalCents;
-    for (const line of receipt.lines) {
-      categories.set(line.category, categories.get(line.category) + line.cents);
-      remainder -= line.cents;
-    }
-    categories.set(receipt.category, categories.get(receipt.category) + remainder);
+    visitReceiptSpending(receipt, (category, cents) => categories.set(category, categories.get(category) + cents));
   }
   return { entries, total, categories: [...categories].filter(([, cents]) => cents > 0).sort((a, b) => b[1] - a[1]) };
 }
 
 export function weeklySpending(receipts, today = dayKey()) {
-  const { start, end } = periodBounds('week', today, today);
-  const daily = new Map(Array.from({ length: 7 }, (_, index) => [addDays(start, index), 0]));
+  const { buckets, total } = expenseChart(receipts, 'week', today, today);
+  return { daily: buckets, total };
+}
+
+export function shiftSpendingPeriod(period, date, direction) {
+  if (period === 'day' || period === 'week') return addDays(date, direction * (period === 'week' ? 7 : 1));
+  const selected = parseDay(date);
+  selected.setDate(1);
+  if (period === 'month') selected.setMonth(selected.getMonth() + direction);
+  else selected.setFullYear(selected.getFullYear() + direction);
+  return dayKey(selected);
+}
+
+export function expenseChart(receipts, period, date, today = dayKey()) {
+  const { start, end } = periodBounds(period, date, today);
+  const last = addDays(shiftSpendingPeriod(period, start, 1), -1);
+  const yearly = period === 'year';
+  const buckets = new Map();
+  for (let bucket = start; bucket <= last;
+    bucket = yearly ? shiftSpendingPeriod('month', bucket, 1) : addDays(bucket, 1)) buckets.set(bucket, 0);
   let total = 0;
+  const entries = [];
   for (const receipt of receipts) {
     if (receipt.date < start || receipt.date > end) continue;
-    daily.set(receipt.date, daily.get(receipt.date) + receipt.totalCents);
+    const bucket = yearly ? `${receipt.date.slice(0, 7)}-01` : receipt.date;
+    buckets.set(bucket, buckets.get(bucket) + receipt.totalCents);
     total += receipt.totalCents;
+    if (period === 'day') entries.push(receipt);
   }
-  return { daily, total };
+  return { start, end, buckets, total, entries: entries.reverse() };
+}
+
+const sumValues = values => values.reduce((sum, value) => sum + value, 0);
+const average = values => sumValues(values) / values.length;
+const monthStart = date => `${date.slice(0, 7)}-01`;
+const daysInMonth = start => Number(addDays(shiftSpendingPeriod('month', start, 1), -1).slice(-2));
+
+function quantile(values, share) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const at = (sorted.length - 1) * share;
+  const below = Math.floor(at);
+  return sorted[below] + (sorted[Math.ceil(at)] - sorted[below]) * (at - below);
+}
+
+function spendingCeiling(values) {
+  const median = quantile(values, 0.5);
+  if (!median || values.length < 4) return Infinity;
+  const deviation = quantile(values.map(value => Math.abs(value - median)), 0.5);
+  return median + Math.max(3 * deviation, median * 0.75);
+}
+
+function monthlyRecurringGroups(months, recentMonths) {
+  const byPayee = new Map();
+  for (const month of months) {
+    for (const receipt of month.entries) {
+      const payee = receipt.merchant.trim().toLowerCase().replace(/\s+/g, ' ');
+      const key = JSON.stringify([payee, receipt.category]);
+      if (!byPayee.has(key)) byPayee.set(key, new Map());
+      const history = byPayee.get(key);
+      if (!history.has(month.date)) history.set(month.date, []);
+      history.get(month.date).push(receipt);
+    }
+  }
+  const groups = [];
+  for (const history of byPayee.values()) {
+    const recent = recentMonths.map(date => history.get(date) ?? []);
+    if (!recent.every(entries => entries.length === 1)) continue;
+    const typical = quantile(recent.map(([receipt]) => receipt.totalCents), 0.5);
+    const day = quantile(recent.map(([receipt]) => Number(receipt.date.slice(-2))), 0.5);
+    const matches = receipt => Math.abs(receipt.totalCents - typical) <= typical * 0.15 &&
+      Math.abs(Number(receipt.date.slice(-2)) - day) <= 4;
+    if (!recent.every(([receipt]) => matches(receipt))) continue;
+    const historical = [...history.values()].filter(entries => entries.length === 1 && matches(entries[0]));
+    groups.push({ recent: recent.flat(), historical: historical.flat() });
+  }
+  return groups;
+}
+
+export function monthlySpendingForecast(receipts, today = dayKey()) {
+  const current = monthStart(today);
+  const nextMonth = shiftSpendingPeriod('month', current, 1);
+  const eligible = receipts.filter(receipt => receipt.date <= today);
+  const first = eligible.reduce((earliest, receipt) => receipt.date < earliest ? receipt.date : earliest, today);
+  const firstComplete = first.endsWith('-01') ? first : shiftSpendingPeriod('month', first, 1);
+  const latest = eligible.reduce((date, receipt) => receipt.date > date ? receipt.date : date, '');
+  const byMonth = new Map();
+  for (let date = shiftSpendingPeriod('month', current, -12); date < current; date = shiftSpendingPeriod('month', date, 1)) {
+    if (date >= firstComplete) byMonth.set(date, { date, days: daysInMonth(date), entries: [], total: 0, rates: new Map() });
+  }
+  const activeWeeks = new Set();
+  for (const receipt of eligible) {
+    const month = byMonth.get(monthStart(receipt.date));
+    if (!month) continue;
+    month.entries.push(receipt);
+    month.total += receipt.totalCents;
+    activeWeeks.add(periodBounds('week', receipt.date, today).start);
+  }
+  const months = [...byMonth.values()];
+  const observed = months.filter(month => month.entries.length);
+  if (observed.length < 3 || activeWeeks.size < 8 || latest < addDays(today, -45)) return { nextMonth, observedMonths: observed.length };
+
+  const recentMonths = [...byMonth.keys()].slice(-3);
+  const weekStart = periodBounds('week', today, today).start;
+  const weeks = new Map(Array.from({ length: 8 }, (_, index) => [addDays(weekStart, (index - 8) * 7), 0]));
+  const currentRecords = eligible.filter(receipt => monthStart(receipt.date) === current);
+  const recurring = monthlyRecurringGroups([...months, { date: current, entries: currentRecords }], recentMonths);
+  const recurringReceipts = new Set(recurring.flatMap(group => group.historical));
+  const recurringCategories = new Map();
+  for (const group of recurring) {
+    for (const receipt of group.recent) visitReceiptSpending(receipt, (category, cents) =>
+      recurringCategories.set(category, (recurringCategories.get(category) ?? 0) + cents / group.recent.length));
+  }
+  for (const receipt of eligible) {
+    if (recurringReceipts.has(receipt)) continue;
+    const month = byMonth.get(monthStart(receipt.date));
+    if (month) visitReceiptSpending(receipt, (category, cents) =>
+      month.rates.set(category, (month.rates.get(category) ?? 0) + cents / month.days));
+    const week = periodBounds('week', receipt.date, today).start;
+    if (weeks.has(week)) weeks.set(week, weeks.get(week) + receipt.totalCents);
+  }
+
+  const weekly = [...weeks.values()];
+  const limit = spendingCeiling(weekly);
+  const compareWeeks = weekly.map(value => Math.min(value, limit));
+  const previousWeekly = average(compareWeeks.slice(0, 4));
+  const recentWeekly = average(compareWeeks.slice(4));
+  const activeIn = values => values.filter(Boolean).length;
+  const trend = previousWeekly && activeIn(weekly.slice(0, 4)) >= 3 && activeIn(weekly.slice(4)) >= 3 ?
+    Math.min(1.15, Math.max(0.85, 1 + (recentWeekly / previousWeekly - 1) * 0.35)) : 1;
+  const weights = months.map((_, index) => 0.78 ** (months.length - 1 - index));
+  const weighted = sumValues(weights), days = daysInMonth(nextMonth);
+  const adjustedMonthly = months.map(() => 0);
+  const variableSizes = months.flatMap(month => month.entries.filter(receipt => !recurringReceipts.has(receipt))
+    .map(receipt => receipt.totalCents));
+  const unusualPurchase = variableSizes.length >= 8 ? quantile(variableSizes, 0.75) * 3 : Infinity;
+  const categories = SPENDING_CATEGORIES.map(category => {
+    const rates = months.map(month => month.rates.get(category) ?? 0);
+    // A category seen in just one month has no comparable history of its own.
+    const isolated = rates.filter(Boolean).length === 1;
+    const ceiling = spendingCeiling(rates);
+    const adjusted = rates.map((rate, index) =>
+      Math.min(rate, isolated ? unusualPurchase / months[index].days : ceiling));
+    const recurringCents = recurringCategories.get(category) ?? 0;
+    for (const [index, rate] of adjusted.entries()) adjustedMonthly[index] += rate * days + recurringCents;
+    const projected = sumValues(adjusted.map((rate, index) => rate * weights[index])) / weighted * days * trend;
+    return [category, Math.round(projected + recurringCents)];
+  }).filter(([, cents]) => cents > 0).sort((a, b) => b[1] - a[1]);
+  const total = sumValues(categories.map(([, cents]) => cents));
+  const historicalAverage = average(months.map(month => month.total));
+  const range = observed.length < 6 ? undefined : [
+    Math.min(total, Math.round(quantile(adjustedMonthly, 0.2))),
+    Math.max(total, Math.round(quantile(adjustedMonthly, 0.8)))
+  ];
+  return { nextMonth, observedMonths: observed.length, total, categories, historicalAverage, range };
 }
 
 export function isDue(activity, date) {
