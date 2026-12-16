@@ -195,7 +195,7 @@ export function validateState(input) {
     requireValue(list(activity.schedules, 1000) && activity.schedules.length > 0, 'schedule history.');
     const schedules = activity.schedules.map(schedule => {
       requireValue(object(schedule) && validDay(schedule.from) && validDay(schedule.startDate) &&
-        ['once', 'daily', 'weekly', 'interval'].includes(schedule.frequency) && Number.isInteger(schedule.minutes) && number(schedule.minutes, 1, 1440), 'schedule.');
+        ['once', 'daily', 'weekly', 'monthly', 'interval'].includes(schedule.frequency) && Number.isInteger(schedule.minutes) && number(schedule.minutes, 1, 1440), 'schedule.');
       const result = { from: schedule.from, startDate: schedule.startDate, frequency: schedule.frequency, minutes: schedule.minutes };
       if (schedule.startTime !== undefined) {
         requireValue(validStartTime(schedule.startTime), 'activity start time.');
