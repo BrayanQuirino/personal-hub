@@ -493,3 +493,18 @@ test('a future timetable appears before its effective date without interrupting 
   assert.deepEqual(rowsForDate(restored, monday).map(row => [row.activity.title, row.schedule.startTime, row.schedule.minutes]), [['Practice Japanese', '08:30', 30], ['Betting focus block', '15:00', 150]]);
   assert.equal(rowsForDate(restored, '2026-12-15').length, 0);
 });
+
+
+test('monthly activities follow their calendar day, clamping short months without drifting', () => {
+  const state = emptyState();
+  for (const startDate of ['2026-12-30', '2027-01-15']) {
+    saveActivity(state, { title: 'Monthly activity', details: '', category: 'Personal', frequency: 'monthly',
+      startDate, minutes: 5 }, undefined, startDate, stamp(startDate));
+  }
+  const [late, mid] = decodeBackup(encodeBackup(state)).activities;
+  for (const date of ['2026-12-30', '2027-01-30', '2027-02-28', '2027-03-30', '2028-02-29']) assert.equal(isDue(late, date), true, date);
+  for (const date of ['2026-11-30', '2027-01-31', '2027-02-27', '2027-03-28']) assert.equal(isDue(late, date), false, date);
+  for (const date of ['2027-01-15', '2027-02-15', '2027-03-15']) assert.equal(isDue(mid, date), true, date);
+  assert.equal(isDue(mid, '2026-12-15'), false);
+  assert.equal(isDue(mid, '2027-02-28'), false);
+});
