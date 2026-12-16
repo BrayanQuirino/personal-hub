@@ -278,6 +278,11 @@ export function isDue(activity, date) {
   if (!schedule || date < schedule.startDate || (schedule.endDate && date > schedule.endDate)) return false;
   if (schedule.frequency === 'once') return date === schedule.startDate;
   if (schedule.frequency === 'daily') return true;
+  if (schedule.frequency === 'monthly') {
+    const occurrence = parseDay(date);
+    const lastDay = new Date(occurrence.getFullYear(), occurrence.getMonth() + 1, 0, 12).getDate();
+    return occurrence.getDate() === Math.min(parseDay(schedule.startDate).getDate(), lastDay);
+  }
   if (schedule.frequency === 'interval') {
     // Map local calendar labels onto a fixed-length day grid so DST cannot shift the cadence.
     const dayNumber = key => Date.parse(`${key}T00:00:00Z`) / 86400000;
