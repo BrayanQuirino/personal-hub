@@ -116,7 +116,7 @@ export function createReceiptSync({ store, commit, notice }) {
               ids.has(item.id) || typeof item.title !== 'string' || !item.title.trim() || item.title.length > 120 ||
               !CATEGORIES.includes(item.category) || !validDay(item.date) ||
               !Number.isInteger(item.minutes) || item.minutes < 1 || item.minutes > 1440 ||
-              (item.frequency !== undefined && !['once', 'daily', 'weekly'].includes(item.frequency)) ||
+              (item.frequency !== undefined && !['once', 'daily', 'weekly', 'monthly'].includes(item.frequency)) ||
               (item.startTime !== undefined && !validStartTime(item.startTime))) throw new Error('Invalid shared activity.');
           ids.add(item.id);
         }
