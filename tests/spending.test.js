@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { adjustStockUnit, expenseChart, isInStock, monthlySpendingForecast, returnToStock, saveReceipt, setStock, shiftSpendingPeriod,
-  spendingSummary, toggleStockAvailability, weeklySpending } from '../docs/src/domain.js';
+import { adjustStockUnit, editStockProduct, expenseAxis, expenseChart, isInStock, monthlySpendingForecast, returnToStock, saveReceipt,
+  setStock, shiftSpendingPeriod, shortSpendingForecast, spendingSummary, stockPurchaseHistory, toggleStockAvailability, weeklySpending } from '../docs/src/domain.js';
 import { decodeReceipt, decodeBackup, emptyState, encodeBackup } from '../docs/src/schema.js';
 
 function receipt() {
@@ -54,6 +54,93 @@ test('the spending chart moves through local periods and uses real receipts at e
   assert.equal(shiftSpendingPeriod('month', today, -1), '2028-01-01');
   assert.equal(shiftSpendingPeriod('year', '2028-01-01', -1), '2027-01-01');
   assert.equal(shiftSpendingPeriod('week', '2028-01-03', -1), '2027-12-27');
+});
+
+test('the MXN chart scale covers zero, cents and large receipt totals with even ticks', () => {
+  assert.deepEqual(expenseAxis(0), [0, 1, 2, 3, 4]);
+  assert.deepEqual(expenseAxis(22000), [0, 10000, 20000, 30000, 40000]);
+  assert.ok(expenseAxis(999999999).at(-1) >= 999999999);
+});
+
+test('package edits preserve counts, identity, historic costs and receipt matching on v1 round-trip', () => {
+  const state = emptyState();
+  const today = '2026-12-16';
+  const packageLines = [
+    { name: 'Milk', unit: 'pack', quantity: 1, cents: 12000, units: 12 },
+    { name: 'Eggs', unit: 'carton', quantity: 2, cents: 9600, units: 12 },
+    { name: 'Toilet paper', unit: 'pack', quantity: 1, cents: 18000, units: 18 }
+  ];
+  saveReceipt(state, { merchant: 'Market', date: '2026-12-15', category: 'Groceries', totalCents: 39600,
+    lines: packageLines.map(({ units, ...line }) => ({ ...line, category: 'Groceries', stock: true })) }, today);
+  const historic = structuredClone(state.spending.receipts);
+  const ids = state.spending.products.map(product => product.id);
+  for (const [index, product] of state.spending.products.entries()) {
+    const line = packageLines[index];
+    editStockProduct(state, product, { name: line.name + ' edited', unit: line.unit, quantity: line.quantity,
+      packaging: { type: line.unit, unitsPerPackage: line.units } }, today);
+  }
+  const restored = decodeBackup(encodeBackup(state));
+  assert.deepEqual(restored.spending.receipts, historic);
+  assert.deepEqual(restored.spending.products.map(product => product.id), ids);
+  assert.deepEqual(restored.spending.products.map(product => [product.unit, product.quantity]), [['unit', 12], ['unit', 24], ['unit', 18]]);
+  const milk = restored.spending.products[0];
+  const price = stockPurchaseHistory(restored.spending.receipts, [milk]).get(milk.id)[0];
+  assert.deepEqual([price.cents, price.cents / price.quantity], [12000, 1000]);
+  adjustStockUnit(restored, milk, -1, today);
+  assert.equal(milk.quantity, 11);
+  saveReceipt(restored, { merchant: 'Market', date: today, category: 'Groceries', totalCents: 12000,
+    lines: [historic[0].lines[0]] }, today);
+  assert.equal(restored.spending.products.length, 3);
+  assert.equal(milk.quantity, 23);
+});
+
+test('conversions preserve prior depletion and reject duplicate identities and lossy precision', () => {
+  const state = emptyState(), today = '2026-12-16';
+  const eggs = setStock(state, { name: 'Eggs', unit: 'carton', quantity: 2 }, '2026-12-15', 'purchase');
+  toggleStockAvailability(state, eggs, today);
+  editStockProduct(state, eggs, { name: 'Eggs', unit: 'carton', quantity: 0, packaging: { type: 'carton', unitsPerPackage: 12 } }, today);
+  returnToStock(eggs);
+  assert.equal(eggs.quantity, 24);
+  const measured = setStock(state, { name: 'Flour', unit: 'kg', quantity: 1.025 }, today);
+  editStockProduct(state, measured, { name: 'Flour', unit: 'g', quantity: 1025 }, today);
+  assert.equal(measured.quantity, 1025);
+  assert.equal(setStock(state, { name: 'Flour', unit: 'kg', quantity: 0.5 }, today, 'purchase').quantity, 1525);
+  setStock(state, { name: 'Other eggs', unit: 'unit', quantity: 3 }, today);
+  assert.throws(() => editStockProduct(state, eggs, { name: 'Other eggs', unit: 'unit', quantity: 24, packaging: eggs.packaging }, today), /another inventory/);
+  const tiny = setStock(state, { name: 'Salt', unit: 'g', quantity: 0.001 }, today);
+  assert.throws(() => editStockProduct(state, tiny, { name: 'Salt', unit: 'kg', quantity: 0 }, today), /three decimal/);
+});
+
+test('the 14-day forecast prices replenishment once, separates recurring and weekly spending and flags sparse history', () => {
+  const today = '2026-12-16';
+  const dates = ['2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30', '2026-12-07', today];
+  const receipts = dates.map(date => ({ date, merchant: 'Market', category: 'Groceries', totalCents: 1500,
+    lines: [{ name: 'Milk', unit: 'pack', quantity: 1, cents: 1000, category: 'Groceries', stock: true }] }));
+  for (const date of ['2026-09-24', '2026-10-24', '2026-11-24']) {
+    receipts.push({ date, merchant: 'Subscription', category: 'Other', totalCents: 700, lines: [] });
+  }
+  const product = { id: 'milk', name: 'Milk', unit: 'unit', quantity: 1, packaging: { type: 'pack', unitsPerPackage: 12 }, cycles: [] };
+  const forecast = shortSpendingForecast(receipts, [product], today);
+  assert.deepEqual([forecast.start, forecast.end, forecast.historyReady], ['2026-12-17', '2026-12-30', true]);
+  assert.equal(forecast.items.filter(item => item.label === 'Milk').length, 1);
+  assert.equal(forecast.items.find(item => item.label === 'Milk').cents, 1000);
+  assert.equal(forecast.items.find(item => item.label === 'Subscription').cents, 700);
+  assert.ok(forecast.items.find(item => item.label === 'Other spending').cents <= 1000);
+  const stocked = shortSpendingForecast(receipts, [{ ...product, quantity: 50 }], today);
+  assert.equal(forecast.total - stocked.total, 1000);
+  const unpriced = shortSpendingForecast([], [{ ...product, quantity: 0 }], today);
+  assert.equal(unpriced.total, undefined);
+  assert.deepEqual(unpriced.unpriced, ['Milk']);
+});
+
+test('a twice-monthly payee forecasts the second charge without counting an already paid first charge', () => {
+  const receipts = [];
+  for (const month of ['2026-09', '2026-10', '2026-11', '2026-12']) {
+    receipts.push({ date: `${month}-15`, merchant: 'Recurring payee', category: 'Other', totalCents: 1200, lines: [] });
+    if (month !== '2026-12') receipts.push({ date: `${month}-30`, merchant: 'Recurring payee', category: 'Other', totalCents: 1600, lines: [] });
+  }
+  const forecast = shortSpendingForecast(receipts, [], '2026-12-16');
+  assert.deepEqual(forecast.items.map(item => [item.label, item.date, item.cents]), [['Recurring payee', '2026-12-30', 1600]]);
 });
 
 function forecastHistory() {

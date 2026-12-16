@@ -1,5 +1,6 @@
-import { adjustStockUnit, dayKey, isInStock, monthlySpendingForecast, parseDay, periodBounds, productKey, receiptKey, saveReceipt, setStock, spendingSummary,
-  stockGroup, toggleStockAvailability, COUNTABLE_STOCK_UNITS, MAX_STOCK_QUANTITY, SPENDING_CATEGORIES, STOCK_UNITS, STOCK_GROUPS } from './domain.js';
+import { adjustStockUnit, dayKey, editStockProduct, findStockProduct, isInStock, monthlySpendingForecast, parseDay, periodBounds, receiptKey,
+  saveReceipt, setStock, shortSpendingForecast, spendingSummary, stockConversionFactor, stockGroup, stockPurchaseHistory, toggleStockAvailability,
+  COUNTABLE_STOCK_UNITS, MAX_PACKAGE_UNITS, MAX_STOCK_QUANTITY, SPENDING_CATEGORIES, STOCK_PACKAGING_TYPES, STOCK_UNITS, STOCK_GROUPS } from './domain.js';
 import { decodeReceipt, MAX_RECEIPT_BYTES, validateReceipt } from './schema.js';
 import { icon } from './activity-icons.js';
 import { inventoryImage } from './inventory-art.js';
@@ -33,6 +34,7 @@ export function createSpendingView({ $, store, commit, element, button, openDial
     return option;
   }));
   const expenseChart = createExpenseChart({ element, button, amount });
+  let forecastDetails;
 
   function line(label, detail, value) {
     const row = element('div', undefined, 'spending-line');
@@ -72,12 +74,46 @@ export function createSpendingView({ $, store, commit, element, button, openDial
     return section;
   }
 
+  function renderShortForecastDetails(container, forecast) {
+    const dates = `${formatDate(forecast.start)} – ${formatDate(forecast.end)}`;
+    container.replaceChildren(element('p', dates, 'muted'));
+    if (forecast.total === undefined) {
+      container.append(element('p', 'There is not enough recent purchase history for a reliable estimate.', 'hint'));
+    } else {
+      container.append(element('strong', `${amount(forecast.total)} MXN`, 'spending-amount'));
+      if (!forecast.historyReady) container.append(element('p', 'Partial estimate from identified purchases. More recorded weeks are needed to estimate other spending.', 'hint'));
+    }
+    for (const item of forecast.items) {
+      const reason = item.date ? `${formatDate(item.date)} · ${item.reason}` : item.reason;
+      container.append(line(item.label, reason, amount(item.cents)));
+    }
+    if (!forecast.items.length && forecast.historyReady) container.append(element('p', 'No expenses projected from available records.', 'hint'));
+    if (forecast.unpriced.length) container.append(element('p', `Out of stock without a recent price: ${forecast.unpriced.join(', ')}.`, 'hint'));
+    if (forecast.countNeeded.length) container.append(element('p', `Count needed: ${forecast.countNeeded.join(', ')}.`, 'hint'));
+    container.append(element('p', 'Estimates use purchase history and stock on hand. Changes in prices or usage can change the forecast.', 'hint'));
+  }
+
+  function shortForecastIndicator(forecast) {
+    const indicator = button('', () => {
+      openDialog('14-Day Spending Forecast');
+      forecastDetails = element('div', undefined, 'short-forecast-details');
+      renderShortForecastDetails(forecastDetails, forecast);
+      modalBody.append(forecastDetails);
+    }, 'spending-total short-forecast');
+    indicator.append(element('span', '14-Day Spending Forecast'),
+      element('strong', forecast.total === undefined ? 'More history needed' : amount(forecast.total), 'spending-amount'),
+      element('span', forecast.total === undefined ? 'View details' : forecast.historyReady ? 'Estimated MXN · Details' : 'Partial estimate · MXN', 'hint'));
+    return indicator;
+  }
+
   function renderSummary() {
     const today = dayKey();
     const monthKey = month || today.slice(0, 7);
     const { start, end } = periodBounds('month', monthKey, today);
     const records = receipts();
     const current = spendingSummary(records, start, end);
+    const forecast = shortSpendingForecast(records, products(), today);
+    if (modal.open && forecastDetails?.isConnected) renderShortForecastDetails(forecastDetails, forecast);
     summary.replaceChildren();
     const heading = element('div', undefined, 'spending-total');
     heading.append(element('span', month ? 'Spent in selected month' : 'Spent this month'),
@@ -95,7 +131,9 @@ export function createSpendingView({ $, store, commit, element, button, openDial
         heading.append(element('p', `${change > 0 ? '+' : change < 0 ? '−' : ''}${amount(Math.abs(change))} vs. same period last month`, 'hint'));
       }
     }
-    summary.append(heading, expenseChart(records, today), renderForecast(records, today));
+    const headlines = element('div', undefined, 'spending-headlines');
+    headlines.append(heading, shortForecastIndicator(forecast));
+    summary.append(headlines, expenseChart(records, today), renderForecast(records, today));
     const selector = field(summary, 'Month', 'month', monthKey);
     selector.min = '2000-01'; selector.max = today.slice(0, 7);
     selector.addEventListener('change', () => {
@@ -154,7 +192,7 @@ export function createSpendingView({ $, store, commit, element, button, openDial
     }
     const readLines = receipt.lines.map(item => {
       const details = element('details');
-      const existing = products().find(product => productKey(product.name, product.unit) === productKey(item.name, item.unit));
+      const existing = findStockProduct(products(), item.name, item.unit)?.product;
       const predatesStock = Boolean(existing && receipt.date < existing.updated && item.stock);
       details.open = Boolean(item.note || predatesStock);
       const caption = element('summary', `${item.name} · ${amount(item.cents)}`);
@@ -239,8 +277,7 @@ export function createSpendingView({ $, store, commit, element, button, openDial
     save.type = 'submit'; form.append(save);
     form.addEventListener('submit', event => {
       event.preventDefault();
-      const key = productKey(name.value, unit.value);
-      const product = products().find(item => productKey(item.name, item.unit) === key);
+      const product = findStockProduct(products(), name.value, unit.value)?.product;
       const fields = { name: name.value.trim(), unit: unit.value, group: group.value || undefined,
         quantity: Number(quantity.value) };
       if (commit(next => {
@@ -252,24 +289,87 @@ export function createSpendingView({ $, store, commit, element, button, openDial
     modalBody.append(form);
   }
 
+  function editProduct(product, trigger) {
+    openDialog('Edit product');
+    const form = element('form');
+    const name = field(form, 'Product name', 'text', product.name);
+    name.required = true; name.maxLength = 100;
+    const quantity = field(form, 'Quantity', 'number', product.availableWithoutCount ? '' : product.quantity);
+    quantity.required = true; quantity.min = '0'; quantity.max = String(MAX_STOCK_QUANTITY); quantity.step = '0.001';
+    const unit = choice(form, 'Unit of measurement', options(STOCK_UNITS), product.unit);
+    const type = choice(form, 'Packaging type', [['', 'No package conversion'], ...options(STOCK_PACKAGING_TYPES)], product.packaging?.type ?? '');
+    const size = field(form, 'Individual units per package', 'number', product.packaging?.unitsPerPackage ?? '');
+    size.required = true; size.min = '1'; size.max = String(MAX_PACKAGE_UNITS); size.step = '1';
+    const preview = element('p', '', 'hint stock-edit-preview');
+    form.append(preview);
+    const purchase = stockPurchaseHistory(receipts(), [product]).get(product.id)?.at(-1);
+    const packaging = () => type.value ? { type: type.value, unitsPerPackage: size.valueAsNumber } : undefined;
+    let inputUnit = product.unit;
+    function updatePreview() {
+      size.disabled = !type.value;
+      size.closest('label').hidden = size.disabled;
+      const pack = packaging();
+      const nextUnit = pack ? 'unit' : unit.value;
+      const scale = stockConversionFactor(unit.value, nextUnit, pack);
+      const previousScale = stockConversionFactor(product.unit, nextUnit, pack ?? product.packaging);
+      const count = quantity.valueAsNumber * scale;
+      const messages = [];
+      if (pack) {
+        messages.push(Number.isFinite(count) ? `Saved as ${Number(count.toFixed(3))} individual units.` :
+          'Enter the package size, and select either its packaging type or unit for the quantity above.');
+      }
+      if (purchase && Number.isFinite(previousScale) && previousScale > 0) {
+        messages.push(`Last purchase: ${amount(purchase.cents)} MXN total · ${amount(purchase.cents / (purchase.quantity * previousScale))} MXN per ${nextUnit}.`);
+      }
+      preview.textContent = messages.join(' ');
+    }
+    unit.addEventListener('change', () => {
+      const scale = stockConversionFactor(inputUnit, unit.value, packaging() ?? product.packaging);
+      if (scale && Number.isFinite(quantity.valueAsNumber)) {
+        const converted = quantity.valueAsNumber * scale;
+        const rounded = Math.round(converted * 1000) / 1000;
+        quantity.value = Math.abs(converted - rounded) < 1e-7 ? String(rounded) : '';
+      } else if (inputUnit !== unit.value) quantity.value = '';
+      inputUnit = unit.value;
+      updatePreview();
+    });
+    for (const input of [quantity, type, size]) input.addEventListener('input', updatePreview);
+    updatePreview();
+    const error = formError(form);
+    const save = element('button', 'Save product', 'primary wide');
+    save.type = 'submit';
+    form.append(save);
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const fields = { name: name.value, unit: unit.value, quantity: quantity.valueAsNumber, packaging: packaging() };
+      if (changeStock(trigger, next => editStockProduct(next, currentProduct(next, product), fields, dayKey()), 'Product saved.')) {
+        closeDialog();
+        ($(trigger.id) ?? $(stockStatus === 'in' ? 'stock-in' : 'stock-out')).focus({ preventScroll: true });
+      } else error.textContent = $('notice').textContent;
+    });
+    modalBody.append(form);
+  }
+
   function changeStock(control, mutator, message) {
     const row = control.closest('tr');
     const list = $('stock-products');
     const selector = '.stock-row';
     const positions = captureCardPositions(list, selector);
     const controls = [...list.querySelectorAll('.stock-toggle')];
-    const index = controls.indexOf(row.querySelector('.stock-toggle'));
+    const toggleId = row.querySelector('.stock-toggle').id;
+    const index = controls.findIndex(item => item.id === toggleId);
     const fallback = controls[index + 1] ?? controls[index - 1];
     const hadFocus = row.contains(document.activeElement);
     const saved = commit(mutator, message);
     const replacement = $(control.id);
-    if (saved && !$(controls[index].id)) animateRowDeparture(row, positions?.get(row.dataset.cardKey), $('content'));
+    if (saved && !$(toggleId)) animateRowDeparture(row, positions?.get(row.dataset.cardKey), $('content'));
     settleCards(list, positions, selector);
     if (hadFocus) {
       const target = replacement && !replacement.disabled ? replacement :
-        $(controls[index].id) ?? (fallback && $(fallback.id)) ?? $(stockStatus === 'in' ? 'stock-in' : 'stock-out');
+        $(toggleId) ?? (fallback && $(fallback.id)) ?? $(stockStatus === 'in' ? 'stock-in' : 'stock-out');
       target.focus({ preventScroll: true });
     }
+    return saved;
   }
 
   function stockTable(visible, title) {
@@ -321,7 +421,9 @@ export function createSpendingView({ $, store, commit, element, button, openDial
       const group = groupFor(product);
       const productCell = element('th');
       productCell.scope = 'row';
-      const copy = element('span', undefined, 'stock-product');
+      const copy = button('', () => editProduct(product, copy), 'stock-product');
+      copy.id = `stock-product-${product.id}`;
+      copy.setAttribute('aria-label', `Edit product: ${product.name}`);
       const image = element('img', undefined, 'stock-art');
       image.src = inventoryImage(group, product.name);
       image.alt = '';
@@ -333,6 +435,9 @@ export function createSpendingView({ $, store, commit, element, button, openDial
       productCell.append(copy);
       const quantity = element('td', undefined, 'stock-quantity-cell');
       quantity.append(element('span', detail, 'stock-quantity'));
+      if (product.packaging) {
+        quantity.append(element('small', `${product.packaging.unitsPerPackage} per ${product.packaging.type}`, 'stock-cycle'));
+      }
       if (cycle) quantity.append(element('small', cycle, 'stock-cycle'));
       const status = element('td', undefined, 'stock-status-cell');
       status.append(toggle);
@@ -340,6 +445,7 @@ export function createSpendingView({ $, store, commit, element, button, openDial
       row.dataset.cardKey = product.id;
       row.dataset.group = group;
       row.append(productCell, quantity, controls, status);
+      row.addEventListener('click', event => { if (!event.target.closest('button')) editProduct(product, copy); });
       body.append(row);
     }
     table.append(columns, head, body);

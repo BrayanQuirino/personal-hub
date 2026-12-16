@@ -1,4 +1,4 @@
-import { addBirthdays, addDays, addRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, nextCalendarEvent, CATEGORIES, installWeeklyRoutine, installAcademyRoutine, installDailyLearning, MAX_REPEAT_DAYS, dayKey, parseDay, validDay, scheduleOn, rowsForDate, saveActivity, toggleArchive,
+import { addBirthdays, addDays, addRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, calendarFamilyPayments, nextCalendarEvent, CATEGORIES, installWeeklyRoutine, installAcademyRoutine, installDailyLearning, MAX_REPEAT_DAYS, dayKey, parseDay, validDay, scheduleOn, rowsForDate, saveActivity, toggleArchive,
   applyTimedRoutinePlan, initializeChecklists, isGroceryList, saveChecklist, saveChecklistItem, installMealRoutine, installMealPrep, enableMealCompletion, tracksCompletion, activityCards, makeCompletion, saveCompletion, startActivityTimer, timeAtEnd, elapsedMs, pauseTimer, resumeTimer, finishTimer, activityTimeTotals, monthlyCompletionCounts, periodBounds, periodStats, uid } from './domain.js';
 import { MAX_BACKUP_BYTES, decodeBackup, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan } from './schema.js';
 import { INDEXED_STATE_KEY, STORAGE_KEY } from './storage.js';
@@ -558,9 +558,19 @@ function renderCalendar() {
   $('calendar-today').textContent = `Today · ${parseDay(today).toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' })}`;
   $('calendar-prev').disabled = month === '2000-01';
   $('calendar-next').disabled = month === '2100-12';
+  const days = calendarMonthDays(month);
+  for (const date of days) {
+    if (!date) continue;
+    const activity = calendarFamilyPayments(state.activities, date);
+    if (!activity) continue;
+    const entries = events.get(date) ?? [];
+    if (!entries.some(event => event.title.trim().toLowerCase() === activity.title.trim().toLowerCase())) {
+      events.set(date, [...entries, { title: activity.title, activity: true }]);
+    }
+  }
   const grid = $('calendar-days');
   grid.replaceChildren(...['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => element('span', day, 'calendar-weekday')));
-  for (const date of calendarMonthDays(month)) {
+  for (const date of days) {
     if (!date) { grid.append(element('span')); continue; }
     const tile = button(String(Number(date.slice(-2))), () => {
       calendarDate = date;
@@ -592,7 +602,7 @@ function renderCalendar() {
   }
   for (const event of dayEvents) {
     const entry = element('div', undefined, 'calendar-entry');
-    entry.append(element('span', event.title), element('span', 'Time not set', 'muted'));
+    entry.append(element('span', event.title), element('span', event.activity ? 'Monthly activity' : 'Time not set', 'muted'));
     agenda.append(entry);
   }
   if (!names.length && !dayEvents.length) agenda.append(element('p', 'No events scheduled.', 'muted list-empty'));

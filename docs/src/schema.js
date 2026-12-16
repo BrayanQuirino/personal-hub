@@ -1,4 +1,5 @@
-import { birthdayKey, CATEGORIES, MAX_BIRTHDAYS, MAX_REPEAT_DAYS, MAX_STOCK_QUANTITY, validDay, validStartTime, productKey, receiptKey, SPENDING_CATEGORIES, STOCK_UNITS, STOCK_GROUPS } from './domain.js';
+import { birthdayKey, CATEGORIES, MAX_BIRTHDAYS, MAX_REPEAT_DAYS, MAX_PACKAGE_UNITS, MAX_STOCK_QUANTITY, validDay, validStartTime,
+  productKey, receiptKey, stockIdentities, SPENDING_CATEGORIES, STOCK_PACKAGING_TYPES, STOCK_UNITS, STOCK_GROUPS } from './domain.js';
 
 export const MAX_BACKUP_BYTES = 2500000;
 export function emptyState() {
@@ -89,12 +90,32 @@ function validateSpending(spending) {
     requireValue(product.group === undefined || STOCK_GROUPS.includes(product.group), 'inventory group.');
     requireValue(product.availableWithoutCount === undefined ||
       (product.availableWithoutCount === true && product.quantity === 0 && !beforeDepletion), 'inventory availability without count.');
+    let packaging, aliases;
+    if (product.packaging !== undefined) {
+      const item = product.packaging;
+      requireValue(product.unit === 'unit' && object(item) && STOCK_PACKAGING_TYPES.includes(item.type) &&
+        Number.isInteger(item.unitsPerPackage) && number(item.unitsPerPackage, 1, MAX_PACKAGE_UNITS), 'inventory packaging.');
+      packaging = { type: item.type, unitsPerPackage: item.unitsPerPackage };
+    }
+    if (product.aliases !== undefined) {
+      requireValue(list(product.aliases, 50), 'inventory names and units.');
+      aliases = product.aliases.map(alias => {
+        requireValue(object(alias) && text(alias.name, 100) && STOCK_UNITS.includes(alias.unit) &&
+          number(alias.factor, 0.000001, MAX_STOCK_QUANTITY), 'inventory name or unit conversion.');
+        return { name: alias.name.trim(), unit: alias.unit, factor: alias.factor };
+      });
+      requireValue(unique([...aliases, { name: product.name, unit: product.unit },
+        ...(packaging ? [{ name: product.name, unit: packaging.type }] : [])], item => productKey(item.name, item.unit)),
+      'duplicate inventory names or units.');
+    }
     return { id: product.id, name: product.name.trim(), unit: product.unit, quantity: product.quantity,
       ...(product.group === undefined ? {} : { group: product.group }),
       updated: product.updated, started: product.started, cycles, ...(beforeDepletion ? { beforeDepletion } : {}),
-      ...(product.availableWithoutCount ? { availableWithoutCount: true } : {}) };
+      ...(product.availableWithoutCount ? { availableWithoutCount: true } : {}),
+      ...(packaging ? { packaging } : {}), ...(aliases?.length ? { aliases } : {}) };
   });
-  requireValue(unique(products, product => product.id) && unique(products, product => productKey(product.name, product.unit)), 'duplicate inventory products.');
+  requireValue(unique(products, product => product.id) &&
+    unique(products.flatMap(product => [...stockIdentities(product).keys()]), key => key), 'duplicate inventory products.');
   return { receipts, products };
 }
 

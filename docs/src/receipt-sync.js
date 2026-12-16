@@ -1,4 +1,5 @@
-import { applyTimedRoutinePlan, toggleArchive, dayKey, receiptKey, saveReceipt, setStock, productKey, STOCK_UNITS, validDay, CATEGORIES, validStartTime, scheduleOn, saveActivity, parseDay, addBirthdays, birthdayKey, MAX_BIRTHDAYS, initializeChecklists } from './domain.js';
+import { applyTimedRoutinePlan, toggleArchive, dayKey, receiptKey, saveReceipt, setStock, findStockProduct, hasSharedActivity,
+  STOCK_UNITS, validDay, CATEGORIES, validStartTime, scheduleOn, saveActivity, parseDay, addBirthdays, birthdayKey, MAX_BIRTHDAYS, initializeChecklists } from './domain.js';
 import { validateReceipt, parseRoutinePlan } from './schema.js';
 
 // The feed is append-only: price corrections retain the original receipt fingerprint
@@ -175,12 +176,10 @@ export function createReceiptSync({ store, commit, notice }) {
               (item.startTime !== undefined && !validStartTime(item.startTime))) throw new Error('Invalid shared activity.');
           ids.add(item.id);
         }
-        const missing = state => feed.activities.filter(item => !state.activities.some(activity =>
-          activity.id === item.id || (item.frequency === 'daily' && activity.category === item.category &&
-            activity.title.trim().toLowerCase() === item.title.trim().toLowerCase() &&
-            activity.schedules.at(-1)?.frequency === 'daily')));
+        const missing = state => feed.activities.filter(item => !hasSharedActivity(state.activities, item));
         if (missing(store.state).length) commit(next => {
           for (const item of missing(next)) {
+            if (hasSharedActivity(next.activities, item)) continue;
             // Allocate the weekly Banti check-in from the existing Thursday focus block.
             // Only adjust an unchanged two-hour block; leave customized schedules intact.
             if (!feed.weeklyPlan && item.id === 'chat-20261209-banti-weekly-checkin') {
@@ -272,17 +271,21 @@ export function createReceiptSync({ store, commit, notice }) {
           ids.add(item.id);
         }
         const pending = state => adjustments.adjustments.filter(item => item.date <= today && !(state.stockAdjustmentIds ?? []).includes(item.id));
-        const matching = (state, item) => state.spending?.products.find(product => productKey(product.name, product.unit) === productKey(item.name, item.unit));
         const actionable = (state, item) => {
-          const product = matching(state, item);
-          return product && !product.availableWithoutCount &&
-            (product.quantity === item.remaining || (product.updated <= item.date && product.quantity === item.before));
+          const match = findStockProduct(state.spending?.products ?? [], item.name, item.unit);
+          if (!match || match.product.availableWithoutCount) return;
+          const { product, factor } = match;
+          const before = Math.round(item.before * factor * 1000) / 1000;
+          const remaining = Math.round(item.remaining * factor * 1000) / 1000;
+          if (before > remaining && (product.quantity === remaining ||
+              (product.updated <= item.date && product.quantity === before))) return { product, remaining };
         };
         if (pending(store.state).some(item => actionable(store.state, item))) commit(next => {
           for (const item of pending(next)) {
-            if (!actionable(next, item)) continue;
-            const product = matching(next, item);
-            if (product.quantity !== item.remaining) setStock(next, { name: product.name, unit: product.unit, quantity: item.remaining }, item.date, 'consume');
+            const match = actionable(next, item);
+            if (!match) continue;
+            const { product, remaining } = match;
+            if (product.quantity !== remaining) setStock(next, { name: product.name, unit: product.unit, quantity: remaining }, item.date, 'consume');
             (next.stockAdjustmentIds ??= []).push(item.id);
           }
         }, 'Shared inventory updated.');

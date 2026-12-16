@@ -1,11 +1,29 @@
 // Prepared for the user's local computer only. No CI or hosted execution.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addBirthdays, addRoutinePlan, applyTimedRoutinePlan, birthdayDate, birthdayMessages, calendarMonthDays, nextCalendarEvent, dayKey, addDays, installMealRoutine, installWeeklyRoutine, startActivityTimer, timeAtEnd, validDay, saveActivity, isDue, rowsForDate, toggleCompletion,
+import { addBirthdays, addRoutinePlan, applyTimedRoutinePlan, birthdayDate, birthdayMessages, calendarFamilyPayments, calendarMonthDays, hasSharedActivity, nextCalendarEvent, dayKey, addDays, installMealRoutine, installWeeklyRoutine, startActivityTimer, timeAtEnd, validDay, saveActivity, isDue, rowsForDate, toggleCompletion,
   toggleArchive, makeCompletion, createTimer, elapsedMs, pauseTimer, resumeTimer, finishTimer, activityTimeTotals, monthlyCompletionCounts, periodStats, enableMealCompletion, installMealPrep, installAcademyRoutine, installDailyLearning, dueActivityAlarms, tracksCompletion } from '../docs/src/domain.js';
 import { decodeBackup, emptyState, encodeBackup, parseBirthdayList, parseContactBirthdays, parseRoutinePlan, validateState } from '../docs/src/schema.js';
 
 const stamp = (date, time = '12:00:00') => new Date(`${date}T${time}`).getTime();
+
+test('Give Gasto uses the same recurring records in Activities and Calendar and recognizes earlier imports', () => {
+  const state = emptyState();
+  for (const day of ['15', '30']) {
+    saveActivity(state, { title: 'Give Gasto', details: '', category: 'Personal', frequency: 'monthly',
+      startDate: `2027-01-${day}`, minutes: 5 }, undefined, '2027-01-01');
+  }
+  const restored = decodeBackup(encodeBackup(state));
+  for (const date of ['2027-02-15', '2027-02-28', '2027-03-30', '2028-02-29']) {
+    assert.equal(rowsForDate(restored, date).length, 1);
+    assert.equal(calendarFamilyPayments(restored.activities, date).title, 'Give Gasto');
+  }
+  assert.equal(calendarFamilyPayments(restored.activities, '2027-03-31'), undefined);
+  assert.equal(nextCalendarEvent(restored, '2027-02-16').date, '2027-02-28');
+  assert.ok(hasSharedActivity(restored.activities, { id: 'shared-15', title: ' give  gasto ', date: '2027-02-15', frequency: 'monthly' }));
+  assert.equal(hasSharedActivity(restored.activities.slice(0, 1),
+    { id: 'shared-30', title: 'Give Gasto', date: '2027-01-30', frequency: 'monthly' }), false);
+});
 
 test('activity time uses recorded dates, a Monday start, and stable activity IDs', () => {
   const state = {

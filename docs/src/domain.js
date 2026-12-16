@@ -74,6 +74,20 @@ export function calendarMonthDays(month) {
 
 export function nextCalendarEvent(state, today = dayKey()) {
   const upcoming = (state.calendarEvents ?? []).filter(event => event.date >= today);
+  for (const activity of state.activities ?? []) {
+    if (!isFamilyPayment(activity)) continue;
+    const startingPoints = [today, ...activity.schedules.flatMap(schedule => [schedule.from, schedule.startDate]),
+      ...activity.archives.map(range => range.until).filter(Boolean)];
+    for (const start of new Set(startingPoints.filter(date => date >= today))) {
+      for (let offset = 0; offset <= 31; offset++) {
+        const date = addDays(start, offset);
+        if (validDay(date) && familyPaymentDue(activity, date)) {
+          upcoming.push({ date, title: activity.title, activity: true });
+          break;
+        }
+      }
+    }
+  }
   for (const birthday of state.birthdays ?? []) {
     const from = birthday.trackingFrom > today ? birthday.trackingFrom : today;
     const after = birthday.dismissedThrough;
@@ -84,6 +98,29 @@ export function nextCalendarEvent(state, today = dayKey()) {
   }
   return upcoming.sort((a, b) => a.date.localeCompare(b.date) ||
     Number(Boolean(a.birthday)) - Number(Boolean(b.birthday)) || a.title.localeCompare(b.title))[0];
+}
+
+const activityTitleKey = title => title.trim().toLowerCase().replace(/\s+/g, ' ');
+const isFamilyPayment = activity => activityTitleKey(activity.title) === 'give gasto';
+const familyPaymentDay = schedule => schedule?.frequency === 'monthly' && ['15', '30'].includes(schedule.startDate.slice(-2));
+
+function familyPaymentDue(activity, date) {
+  return familyPaymentDay(scheduleOn(activity, date)) && isDue(activity, date);
+}
+
+export function calendarFamilyPayments(activities, date) {
+  return activities.find(activity => isFamilyPayment(activity) && familyPaymentDue(activity, date));
+}
+
+export function hasSharedActivity(activities, item) {
+  return activities.some(activity => {
+    if (activity.id === item.id) return true;
+    if (activityTitleKey(activity.title) !== activityTitleKey(item.title)) return false;
+    const schedule = activity.schedules.at(-1);
+    if (item.frequency === 'daily') return activity.category === item.category && schedule?.frequency === 'daily';
+    return item.frequency === 'monthly' && isFamilyPayment(activity) && familyPaymentDay(schedule) &&
+      schedule.startDate.slice(-2) === item.date.slice(-2);
+  });
 }
 
 export function uid() {
@@ -141,6 +178,8 @@ export function scheduleOn(activity, date) {
 export const SPENDING_CATEGORIES = ['Groceries', 'Household', 'Eating out', 'Transport', 'Health', 'Other'];
 export const STOCK_UNITS = ['unit', 'pack', 'carton', 'bottle', 'bag', 'kg', 'g', 'L', 'mL'];
 export const COUNTABLE_STOCK_UNITS = ['unit', 'pack', 'carton', 'bottle', 'bag'];
+export const STOCK_PACKAGING_TYPES = COUNTABLE_STOCK_UNITS.slice(1);
+export const MAX_PACKAGE_UNITS = 10000;
 export const MAX_STOCK_QUANTITY = 1000000;
 export const STOCK_GROUPS = ['Fridge', 'Pantry', 'Produce', 'Household'];
 
@@ -156,6 +195,91 @@ export function productKey(name, unit) {
   return JSON.stringify([name.trim().normalize('NFC').toLowerCase().replace(/\s+/g, ' '), unit]);
 }
 
+export function stockIdentities(product) {
+  const identities = new Map((product.aliases ?? []).map(alias => [productKey(alias.name, alias.unit), alias]));
+  if (product.packaging) {
+    const { type, unitsPerPackage } = product.packaging;
+    identities.set(productKey(product.name, type), { name: product.name, unit: type, factor: unitsPerPackage });
+  }
+  identities.set(productKey(product.name, product.unit), { name: product.name, unit: product.unit, factor: 1 });
+  return identities;
+}
+
+export function stockIndex(products) {
+  const index = new Map();
+  for (const product of products) {
+    for (const [key, { factor }] of stockIdentities(product)) index.set(key, { product, factor });
+  }
+  return index;
+}
+
+export function findStockProduct(products, name, unit) {
+  const key = productKey(name, unit);
+  for (const product of products) {
+    const identity = stockIdentities(product).get(key);
+    if (identity) return { product, factor: identity.factor };
+  }
+}
+
+const metricUnits = { kg: ['mass', 1000], g: ['mass', 1], L: ['volume', 1000], mL: ['volume', 1] };
+
+export function stockConversionFactor(from, to, packaging) {
+  if (from === to) return 1;
+  if (packaging && from === packaging.type && to === 'unit') return packaging.unitsPerPackage;
+  if (packaging && from === 'unit' && to === packaging.type) return 1 / packaging.unitsPerPackage;
+  const a = metricUnits[from], b = metricUnits[to];
+  if (a && b && a[0] === b[0]) return a[1] / b[1];
+}
+
+function convertStockQuantity(quantity, factor) {
+  const exact = quantity * factor;
+  const rounded = Math.round(exact * 1000) / 1000;
+  if (!Number.isFinite(exact) || exact < 0 || rounded > MAX_STOCK_QUANTITY ||
+      Math.abs(exact - rounded) > 1e-7) throw new Error('This conversion exceeds the inventory limit or requires more than three decimal places.');
+  return rounded;
+}
+
+export function editStockProduct(state, product, fields, date) {
+  const { name, unit, quantity, packaging } = fields;
+  if (!name.trim() || !STOCK_UNITS.includes(unit) || (packaging &&
+      (!STOCK_PACKAGING_TYPES.includes(packaging.type) || !Number.isInteger(packaging.unitsPerPackage) ||
+      packaging.unitsPerPackage < 1 || packaging.unitsPerPackage > MAX_PACKAGE_UNITS ||
+      !['unit', packaging.type].includes(unit)))) throw new Error('Check the product name, unit and package size.');
+  const nextUnit = packaging ? 'unit' : unit;
+  const inputFactor = stockConversionFactor(unit, nextUnit, packaging);
+  const oldFactor = stockConversionFactor(product.unit, nextUnit, packaging ?? product.packaging);
+  if (oldFactor === undefined) throw new Error('Choose a compatible measurement or specify the original packaging type and its unit count.');
+  const nextQuantity = convertStockQuantity(quantity, inputFactor);
+  const previousQuantity = convertStockQuantity(product.quantity, oldFactor);
+  if (nextQuantity < previousQuantity && date < product.updated) throw new Error('Stock changed. Review the current quantity.');
+  const previous = product.beforeDepletion;
+  const depletedQuantity = previous && convertStockQuantity(previous.quantity, oldFactor);
+  const updated = { ...product, name: name.trim(), unit: nextUnit, quantity: previousQuantity, packaging };
+  const identities = stockIdentities(updated);
+  const original = stockIdentities(product);
+  const aliases = new Map();
+  const canonical = productKey(updated.name, updated.unit);
+  const packageKey = packaging && productKey(updated.name, packaging.type);
+  for (const [key, alias] of original) {
+    if (key !== canonical && key !== packageKey) aliases.set(key, { ...alias, factor: alias.factor * oldFactor });
+  }
+  updated.aliases = [...aliases.values()];
+  if (updated.aliases.length > 50) throw new Error('This product has reached the limit for saved names and units.');
+  for (const key of new Set([...identities.keys(), ...aliases.keys()])) {
+    if (state.spending.products.some(other => other.id !== product.id && stockIdentities(other).has(key))) {
+      throw new Error('This name and unit already link to another inventory product.');
+    }
+  }
+  if (previous) updated.beforeDepletion = { ...previous, quantity: depletedQuantity };
+  Object.assign(product, updated);
+  if (!packaging) delete product.packaging;
+  if (!updated.aliases.length) delete product.aliases;
+  if (nextQuantity !== previousQuantity || product.availableWithoutCount) {
+    setStock(state, { ...product, quantity: nextQuantity }, date, nextQuantity < previousQuantity ? 'consume' : 'count');
+  }
+  return product;
+}
+
 export function receiptKey({ merchant, date, totalCents, lines }) {
   return JSON.stringify([merchant.trim().toLowerCase().replace(/\s+/g, ' '), date, totalCents,
     lines.map(line => JSON.stringify([line.name.trim().toLowerCase(), line.quantity, line.unit, line.cents])).sort()]);
@@ -163,13 +287,14 @@ export function receiptKey({ merchant, date, totalCents, lines }) {
 
 export function setStock(state, { name, unit, quantity, group, category }, date, kind = 'count') {
   state.spending ??= { receipts: [], products: [] };
-  const key = productKey(name, unit);
-  let product = state.spending.products.find(item => productKey(item.name, item.unit) === key);
+  const match = findStockProduct(state.spending.products, name, unit);
+  let product = match?.product;
+  const converted = convertStockQuantity(quantity, match?.factor ?? 1);
   if (!product) {
     product = { id: uid(), name, unit, group: group ?? stockGroup(name, category), quantity: 0, updated: date, started: null, cycles: [] };
     state.spending.products.push(product);
   }
-  const next = kind === 'purchase' ? Math.round((product.quantity + quantity) * 1000) / 1000 : quantity;
+  const next = kind === 'purchase' ? convertStockQuantity(product.quantity + converted, 1) : converted;
   if (kind === 'consume' && (next >= product.quantity || date < product.updated)) throw new Error('Stock changed. Review the current quantity.');
   if (!next) {
     if (product.quantity > 0) {
@@ -297,10 +422,18 @@ export function expenseChart(receipts, period, date, today = dayKey()) {
   return { start, end, buckets, total, entries: entries.reverse() };
 }
 
+export function expenseAxis(maximum) {
+  const target = Math.max(1, maximum / 4);
+  const magnitude = 10 ** Math.floor(Math.log10(target));
+  const step = [1, 2, 5, 10].find(unit => unit * magnitude >= target) * magnitude;
+  return Array.from({ length: 5 }, (_, index) => step * index);
+}
+
 const sumValues = values => values.reduce((sum, value) => sum + value, 0);
 const average = values => sumValues(values) / values.length;
 const monthStart = date => `${date.slice(0, 7)}-01`;
 const daysInMonth = start => Number(addDays(shiftSpendingPeriod('month', start, 1), -1).slice(-2));
+const merchantKey = merchant => merchant.trim().toLowerCase().replace(/\s+/g, ' ');
 
 function quantile(values, share) {
   const sorted = [...values].sort((a, b) => a - b);
@@ -316,11 +449,11 @@ function spendingCeiling(values) {
   return median + Math.max(3 * deviation, median * 0.75);
 }
 
-function monthlyRecurringGroups(months, recentMonths) {
+function monthlyRecurringGroups(months, recentMonths, twiceMonthly = false) {
   const byPayee = new Map();
   for (const month of months) {
     for (const receipt of month.entries) {
-      const payee = receipt.merchant.trim().toLowerCase().replace(/\s+/g, ' ');
+      const payee = merchantKey(receipt.merchant);
       const key = JSON.stringify([payee, receipt.category]);
       if (!byPayee.has(key)) byPayee.set(key, new Map());
       const history = byPayee.get(key);
@@ -329,7 +462,19 @@ function monthlyRecurringGroups(months, recentMonths) {
     }
   }
   const groups = [];
+  const streams = [];
   for (const history of byPayee.values()) {
+    if (twiceMonthly && recentMonths.every(date => history.get(date)?.length === 2)) {
+      const ordered = [...history].filter(([, entries]) => entries.length === 2)
+        .map(([date, entries]) => [date, [...entries].sort((a, b) => a.date.localeCompare(b.date))]);
+      if (ordered.every(([, entries]) => elapsedDays(entries[0].date, entries[1].date) >= 7)) {
+        streams.push(...[0, 1].map(index => new Map(ordered.map(([date, entries]) => [date, [entries[index]]]))));
+        continue;
+      }
+    }
+    streams.push(history);
+  }
+  for (const history of streams) {
     const recent = recentMonths.map(date => history.get(date) ?? []);
     if (!recent.every(entries => entries.length === 1)) continue;
     const typical = quantile(recent.map(([receipt]) => receipt.totalCents), 0.5);
@@ -419,6 +564,118 @@ export function monthlySpendingForecast(receipts, today = dayKey()) {
     Math.max(total, Math.round(quantile(adjustedMonthly, 0.8)))
   ];
   return { nextMonth, observedMonths: observed.length, total, categories, historicalAverage, range };
+}
+
+export function stockPurchaseHistory(receipts, products) {
+  const index = stockIndex(products), history = new Map();
+  for (const receipt of receipts) {
+    const transaction = new Map();
+    for (const line of receipt.lines) {
+      const match = index.get(productKey(line.name, line.unit));
+      if (!match) continue;
+      const entry = transaction.get(match.product.id) ?? { date: receipt.date, quantity: 0, cents: 0 };
+      entry.quantity += line.quantity * match.factor;
+      entry.cents += line.cents;
+      transaction.set(match.product.id, entry);
+    }
+    for (const [id, entry] of transaction) {
+      if (!history.has(id)) history.set(id, []);
+      history.get(id).push(entry);
+    }
+  }
+  for (const entries of history.values()) entries.sort((a, b) => a.date.localeCompare(b.date));
+  return history;
+}
+
+const elapsedDays = (start, end) => (Date.parse(end) - Date.parse(start)) / 86400000;
+
+export function shortSpendingForecast(receipts, products, today = dayKey()) {
+  const start = addDays(today, 1), end = addDays(today, 14);
+  const ledger = receipts.filter(receipt => receipt.date <= today && receipt.date >= addDays(today, -150));
+  const stock = stockIndex(products);
+  const purchases = stockPurchaseHistory(ledger, products);
+  const items = [];
+  const countNeeded = [], unpriced = [];
+  const record = (label, date, cents, reason) => items.push({ label, date, cents: Math.round(cents), reason });
+  for (const product of products) {
+    if (product.availableWithoutCount) { countNeeded.push(product.name); continue; }
+    const entries = purchases.get(product.id) ?? [];
+    const priced = entries.filter(entry => entry.cents > 0);
+    if (!priced.length) {
+      if (!product.quantity) unpriced.push(product.name);
+      continue;
+    }
+    const dates = [...new Set(entries.map(entry => entry.date))];
+    const intervals = dates.slice(1).map((date, index) => elapsedDays(dates[index], date));
+    const cycleDays = product.cycles.slice(-5).map(cycle => cycle.days).filter(days => days > 0);
+    const lot = quantile(priced.slice(-5).map(entry => entry.quantity), 0.5);
+    const price = quantile(priced.slice(-5).map(entry => entry.cents / entry.quantity), 0.5);
+    const cadence = intervals.length ? quantile(intervals.slice(-6), 0.5) : 0;
+    const duration = cycleDays.length ? quantile(cycleDays, 0.5) : cadence;
+    const daysLeft = product.quantity && duration ? Math.ceil(product.quantity / lot * duration) : 0;
+    if (product.quantity && (!duration || daysLeft > 14)) continue;
+    const date = addDays(today, Math.max(1, daysLeft));
+    const basis = product.quantity
+      ? `${product.quantity} ${product.unit} on hand · about ${daysLeft} days of stock left`
+      : 'Out of stock';
+    record(product.name, date, lot * price,
+      `${basis} · typical purchase: ${Number(lot.toFixed(3))} ${product.unit} at recent prices`);
+  }
+
+  // Product lines have already informed replenishment. Use only the unallocated
+  // portion of each receipt for the recurring and historical components.
+  const remainder = new Map(ledger.map(receipt => [receipt, receipt.totalCents - sumValues(receipt.lines
+    .filter(line => stock.has(productKey(line.name, line.unit))).map(line => line.cents))]));
+  const current = monthStart(today);
+  const recentMonths = [-3, -2, -1].map(offset => shiftSpendingPeriod('month', current, offset));
+  const byMonth = new Map([...recentMonths, current].map(date => [date, []]));
+  for (const receipt of ledger) byMonth.get(monthStart(receipt.date))?.push(receipt);
+  const recurring = monthlyRecurringGroups([...byMonth].map(([date, entries]) => ({ date, entries })), recentMonths, true);
+  const recurringEntries = new Set(recurring.flatMap(group => group.historical));
+  for (const group of recurring) {
+    const cents = quantile(group.recent.map(receipt => remainder.get(receipt)), 0.5);
+    if (!cents) continue;
+    const sample = group.recent[0];
+    const day = Math.round(quantile(group.recent.map(receipt => Number(receipt.date.slice(-2))), 0.5));
+    const matches = (receipt, date) => merchantKey(receipt.merchant) === merchantKey(sample.merchant) &&
+      receipt.category === sample.category && Math.abs(elapsedDays(date, receipt.date)) <= 3 &&
+      Math.abs(remainder.get(receipt) - cents) <= cents * 0.15;
+    for (const [month, entries] of byMonth) {
+      const expected = addDays(month, Math.min(day, daysInMonth(month)) - 1);
+      for (const receipt of entries) if (matches(receipt, expected)) recurringEntries.add(receipt);
+    }
+    for (let month = monthStart(start); month <= end; month = shiftSpendingPeriod('month', month, 1)) {
+      const date = addDays(month, Math.min(day, daysInMonth(month)) - 1);
+      const paid = byMonth.get(month)?.some(receipt => matches(receipt, date));
+      if (date < start || date > end || paid) continue;
+      record(group.recent.at(-1).merchant, date, cents, 'Recurring monthly purchase · typical recorded amount');
+    }
+  }
+
+  const weekStart = periodBounds('week', today, today).start;
+  const firstWeek = addDays(weekStart, -56);
+  const earliest = ledger.reduce((first, receipt) => receipt.date < first ? receipt.date : first, today);
+  const latest = ledger.reduce((last, receipt) => receipt.date > last ? receipt.date : last, '');
+  const weeks = new Map();
+  for (let week = firstWeek; week < weekStart; week = addDays(week, 7)) {
+    if (week >= earliest) weeks.set(week, { recorded: false, cents: 0 });
+  }
+  for (const receipt of ledger) {
+    const week = weeks.get(periodBounds('week', receipt.date, today).start);
+    if (!week) continue;
+    week.recorded = true;
+    if (!recurringEntries.has(receipt)) week.cents += remainder.get(receipt);
+  }
+  const historyReady = [...weeks.values()].filter(week => week.recorded).length >= 4 && latest >= addDays(today, -21);
+  if (historyReady) {
+    const amounts = [...weeks.values()].map(week => week.cents);
+    const ceiling = spendingCeiling(amounts);
+    const baseline = average(amounts.map(cents => Math.min(cents, ceiling))) * 2;
+    if (baseline >= 1) record('Other spending', null, baseline, 'Average of recent complete weeks, after removing inventory and recurring purchases');
+  }
+  items.sort((a, b) => (a.date ?? end).localeCompare(b.date ?? end) || a.label.localeCompare(b.label));
+  return { start, end, items, historyReady, countNeeded, unpriced,
+    total: items.length || historyReady ? sumValues(items.map(item => item.cents)) : undefined };
 }
 
 export function isDue(activity, date) {

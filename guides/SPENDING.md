@@ -1,12 +1,22 @@
 # Spending and Inventory
 
-Open **Spending → Overview** to see recorded MXN expenses. **Spending over time** starts with the current local week, Monday through Sunday. Pinch on the chart or select **Daily**, **Weekly**, **Monthly** or **Yearly** to change scale. Swipe horizontally on the chart or use the arrows to change periods. Daily shows the day's total and a list of receipts because receipts record the date only. Weekly and monthly show daily bars. Yearly shows monthly bars.
+Open **Spending → Overview** to see recorded MXN expenses. **Spending over time** starts with the current local week, Monday through Sunday. Pinch on the chart or select **Daily**, **Weekly**, **Monthly** or **Yearly** to change scale. Swipe horizontally on the chart or use the period arrows. Select a bar to see its exact MXN amount and date. Daily also shows the day's receipts after selecting the bar because receipts record the date only. Weekly and monthly show daily bars. Yearly shows monthly bars.
 
 In **Settings → Spending**, **Add expense** records a total without updating stock and **Count product** sets the amount currently on hand. Reuse the same product name and unit in subsequent imports, or change them in the receipt review to match the existing product.
 
 ## Monthly forecast
 
 The next calendar month is estimated independently of the selected chart period. The model needs recorded purchases in at least three complete months covering at least eight weeks, with a purchase in the last 45 days. It uses up to 12 complete months and gives more weight to recent daily category spending. It adjusts variable spending modestly using the last four complete weeks and the four before them, caps atypical observations, and adds stable monthly payments detected by merchant, category, cadence and amount. A range based on the spread of adjusted historical months is available with at least six observed months. It is an indication of past variability. The historical comparison uses actual monthly totals, including exceptional purchases. Forecast values stay out of the ledger and actual spending totals.
+
+## 14-day forecast
+
+The indicator beside **Spent this month** covers tomorrow through the fourteenth local day. Select it to see expected replacements, recurring charges, and the estimate for other spending. It combines three sources:
+
+- For each inventory product, estimate one replenishment when it is out of stock or projected to run out in the window. Use the median quantity and unit price from up to five recent priced purchases. Estimate time remaining from recorded depletion cycles, falling back to the median interval between purchase dates. This assumes recent usage and package sizes still apply. Items needing a count or without a recent price are disclosed separately when applicable.
+- Detect monthly or twice-monthly charges with a consistent merchant, category, purchase date, and amount over three complete months. Use the typical expense after subtracting matched product lines and skip a matching charge already recorded for its expected month. An activity such as **Give Gasto** supplies a reminder date. Its amount must be in the receipt history for the model to estimate it.
+- Estimate remaining spending from up to eight complete weeks, after removing matched inventory lines and recognized monthly charges. Limit atypical weeks and scale the weekly mean to two weeks. This component needs four weeks with recorded purchases and at least one purchase in the last 21 days.
+
+The same purchase is assigned to one component. Sparse histories show a partial estimate when specific purchases are supported, or **More history needed**. The figure covers recorded behavior, does not include unrecorded expenses, and is separate from actual spending.
 
 ## Receipt import
 
@@ -38,6 +48,8 @@ Use the **Category** filter to narrow the inventory table. Search displays match
 
 Use **−** and **+** to remove or add one unit, pack, carton, bottle or bag. **−** moves the product to **Out of stock** when its count reaches zero. **+** on an out-of-stock product starts a fresh count at one. The checkmark still restores the previous count when available.
 
+Tap a product to edit its name, count, measurement, or packaging. To convert two cartons of eggs, enter **2** with **carton** as the measurement, select **carton** for the packaging, and enter **12** individual units per package. The app saves **24 units** on the same product. The receipt retains its original price and quantity. The editor shows the latest linked purchase total and calculated price per unit. Old names and compatible units still match future imports. The app rejects ambiguous conversions, conversions that would lose precision, and identities that already belong to another product.
+
 The same GitHub Pages app works as an installable PWA on both phones. Use **Settings → Export JSON backup** on the old phone and move the file with AirDrop or Files. On the new phone, add Personal Hub from Safari to the Home Screen, open it from its icon, and use **Settings → Restore selected backup**. Restoring replaces local data. Each phone subsequently keeps its own local records.
 
 ## Shared receipt feed
@@ -47,6 +59,8 @@ Chat-managed purchases are appended to `docs/data/receipts.json` (public, no sen
 ## Shared activities
 
 `docs/data/activities.json` accepts one-time activities with a stable `chat-` ID, title, category, local date and duration in minutes. Imported activities are not overwritten on subsequent syncs, preserving local completion and edits. Keep public activity titles generic; do not publish medical or other sensitive details. The feed is append-only; deleting an imported activity locally can cause it to return.
+
+The two existing **Give Gasto** reminders recur on the 15th and 30th. The second appears on the last day of a shorter month and returns to the 30th the following month. Activities and Calendar use the same records, and sync recognizes an equivalent monthly reminder already on the device.
 
 ## Shared calendar
 

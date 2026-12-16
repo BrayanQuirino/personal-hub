@@ -1,10 +1,12 @@
-import { dayKey, expenseChart, parseDay, periodBounds, shiftSpendingPeriod } from './domain.js';
+import { dayKey, expenseAxis, expenseChart, parseDay, periodBounds, shiftSpendingPeriod } from './domain.js';
 
 const scales = [['day', 'Daily'], ['week', 'Weekly'], ['month', 'Monthly'], ['year', 'Yearly']];
 const shortDay = new Intl.DateTimeFormat('en', { weekday: 'short' });
 const shortMonth = new Intl.DateTimeFormat('en', { month: 'short' });
 const fullDate = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric' });
 const monthAndYear = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' });
+const compactMoney = new Intl.NumberFormat('en-MX', { style: 'currency', currency: 'MXN', currencyDisplay: 'narrowSymbol',
+  notation: 'compact', maximumFractionDigits: 1 });
 
 function dateRange(start, end) {
   if (start === end) return fullDate.format(parseDay(start));
@@ -63,7 +65,7 @@ function useChartGestures(plot, navigate, zoom) {
 
 export function createExpenseChart({ element, button, amount }) {
   let period = 'week', anchor = '', receipts = [], today = dayKey();
-  let detailRows = [];
+  let picked = '';
   const figure = element('figure', undefined, 'chart-card spending-chart');
   const caption = element('figcaption');
   const total = element('strong', '', 'spending-amount');
@@ -83,30 +85,54 @@ export function createExpenseChart({ element, button, amount }) {
   dates.setAttribute('aria-atomic', 'true');
   navigation.append(back, dates, next);
   const surface = element('div', undefined, 'spending-chart-surface');
-  surface.setAttribute('aria-hidden', 'true');
-  const details = element('details', undefined, 'spending-chart-details');
-  const detailsTitle = element('summary');
+  const selection = element('div', undefined, 'spending-bar-selection');
+  selection.hidden = true;
+  const readout = element('p', '', 'spending-bar-readout');
+  readout.setAttribute('role', 'status');
   const detailList = element('ul', undefined, 'spending-figures');
-  details.addEventListener('toggle', drawDetails);
-  details.append(detailsTitle, detailList);
-  figure.append(caption, toolbar, navigation, surface, details);
+  const previousBar = button('‹', () => shiftBar(-1), 'text-button');
+  const nextBar = button('›', () => shiftBar(1), 'text-button');
+  previousBar.setAttribute('aria-label', 'Previous bar');
+  nextBar.setAttribute('aria-label', 'Next bar');
+  const readoutBar = element('div', undefined, 'spending-readout-bar');
+  readoutBar.append(previousBar, readout, nextBar);
+  selection.append(readoutBar, detailList);
+  figure.append(caption, toolbar, navigation, surface, selection);
+  let bars = [], shownEntries = [];
 
   function choose(scale) {
     if (scale === period) return;
     period = scale;
+    picked = '';
     draw();
   }
 
-  function drawDetails() {
-    if (!details.open) {
-      detailList.replaceChildren();
-      return;
-    }
-    detailList.replaceChildren(...(detailRows.length ? detailRows.map(([label, value]) => {
+  function selectBar(index, focus = false) {
+    const current = bars[index];
+    if (!current) return;
+    picked = current.date;
+    bars.forEach(({ control }, step) => {
+      control.setAttribute('aria-pressed', String(index === step));
+      control.tabIndex = index === step ? 0 : -1;
+    });
+    readout.textContent = current.label;
+    selection.hidden = false;
+    previousBar.hidden = nextBar.hidden = bars.length === 1;
+    previousBar.disabled = index === 0;
+    nextBar.disabled = index === bars.length - 1;
+    detailList.replaceChildren(...(period === 'day' ? shownEntries.map(receipt => {
       const item = element('li');
-      item.append(element('span', label), element('strong', amount(value)));
+      item.append(element('span', receipt.merchant), element('strong', amount(receipt.totalCents)));
       return item;
-    }) : [element('li', 'No expenses recorded.', 'muted')]));
+    }) : []));
+    if (focus) current.control.focus({ preventScroll: true });
+  }
+
+  function shiftBar(direction) {
+    const index = bars.findIndex(bar => bar.date === picked) + direction;
+    selectBar(index);
+    const control = direction < 0 ? previousBar : nextBar;
+    if (document.activeElement === control && control.disabled) bars[index]?.control.focus({ preventScroll: true });
   }
 
   function navigate(direction) {
@@ -114,6 +140,7 @@ export function createExpenseChart({ element, button, amount }) {
     const target = shiftSpendingPeriod(period, anchor || today, direction);
     const date = target < '2000-01-01' ? '2000-01-01' : target > today ? today : target;
     anchor = periodBounds(period, date, today).start === periodBounds(period, today, today).start ? '' : date;
+    picked = '';
     const focus = document.activeElement;
     draw();
     if (focus === next && next.disabled) back.focus({ preventScroll: true });
@@ -132,26 +159,43 @@ export function createExpenseChart({ element, button, amount }) {
     dates.setAttribute('aria-label', `${range}, ${amount(cents)} MXN`);
     const plot = element('div', undefined, 'chart');
     const labels = element('div', undefined, 'chart-legend');
-    const max = Math.max(1, ...buckets.values());
+    const axis = element('div', undefined, 'spending-axis');
+    axis.setAttribute('aria-hidden', 'true');
+    labels.setAttribute('aria-hidden', 'true');
+    const ticks = expenseAxis(Math.max(...buckets.values(), 0));
+    const ceiling = ticks.at(-1);
+    for (const value of [...ticks].reverse()) {
+      axis.append(element('span', value >= 1000000 ? compactMoney.format(value / 100) : amount(value)));
+    }
     const last = buckets.size;
-    const rows = [];
-    for (const [date, value] of buckets) {
+    shownEntries = entries;
+    bars = [];
+    for (const [index, [date, value]] of [...buckets].entries()) {
       const name = period === 'year' ? monthAndYear.format(parseDay(date)) : fullDate.format(parseDay(date));
-      const bar = element('div', undefined, 'chart-bar');
+      const label = `${name} · ${amount(value)} MXN`;
+      const bar = button('', () => selectBar(index), 'chart-bar');
+      bar.setAttribute('aria-label', label);
+      bar.setAttribute('aria-pressed', 'false');
+      bar.tabIndex = index === 0 ? 0 : -1;
+      bar.addEventListener('keydown', event => {
+        const destinations = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: last - 1 };
+        if (destinations[event.key] === undefined) return;
+        event.preventDefault();
+        selectBar(destinations[event.key], true);
+      });
       const fill = element('span');
-      fill.style.height = `${value / max * 100}%`;
-      bar.title = `${name} · ${amount(value)} MXN`;
+      fill.style.height = `${value / ceiling * 100}%`;
+      bar.title = label;
       bar.append(fill);
       plot.append(bar);
+      bars.push({ date, label, control: bar });
       labels.append(element('span', period === 'day' ? 'Daily total' : axisLabel(period, date, last)));
-      if (period !== 'day' && date <= end) rows.push([name, value]);
     }
-    if (period === 'day') rows.push(...entries.map(receipt => [receipt.merchant, receipt.totalCents]));
-    detailsTitle.textContent = period === 'day' ? 'Expenses for this day' : 'Amounts by ' + (period === 'year' ? 'month' : 'day');
-    detailRows = rows;
-    drawDetails();
+    const active = bars.findIndex(bar => bar.date === picked);
+    selection.hidden = active < 0;
+    if (active >= 0) selectBar(active);
     surface.dataset.period = period;
-    surface.replaceChildren(plot, labels);
+    surface.replaceChildren(element('span', 'MXN', 'spending-axis-unit'), axis, plot, labels);
   }
 
   useChartGestures(surface, navigate, direction => {
