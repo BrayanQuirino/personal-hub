@@ -106,6 +106,13 @@
       "date": "2026-12-30",
       "minutes": 5,
       "frequency": "monthly"
+    },
+    {
+      "id": "chat-20261217-holiday-letters",
+      "title": "Send Christmas and New Year letters to friends",
+      "category": "Personal",
+      "date": "2026-12-23",
+      "minutes": 60
     }
   ],
   "weeklyPlan": {
